@@ -16,4 +16,5 @@ pre-commit
 beautifulsoup4
 fastapi[standard]
 httpx2
+socksio  # httpx SOCKS 代理支持 — 国内开发机 ALL_PROXY=socks5:// 时下载嵌入模型必需，缺失导致 /health 500
 playwright
