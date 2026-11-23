@@ -250,6 +250,7 @@
 | Lab 实验台页面 | ✅ 完成 | 2026-06-24 | `frontend/src/app/lab/` + `components/lab/` — 5 Tab 实验台。上下文 Tab (B169): OverflowSimPanel + StrategyComparePanel + IntentTestPanel。管线 Tab (B170): TokenDashboardPanel + StepLatencyPanel + PipelineTracePanel。数据 Tab (B171): MemoryBrowserPanel + EmbeddingSpacePanel + CacheStatsPanel。图谱 Tab (B172): KnowledgeGraphPanel + DecayDistributionPanel + Health/Log 复用。实验 Tab (B179): ExperimentComparePanel + CostWaterfallPanel。全部 11 面板 + 1 新 API 端点。 |
 | Profile 标签溯源 | ✅ Phase 30 B1-B4 完成 | 2026-06-24 | TagDetailDrawer 右侧滑入抽屉 + `GET /memory/tag-detail` (JOIN facts+episodes+confidence_log 三表联查) + `POST /facts/{id}/confidence` (纠正+加星) + `MemoryStore.get_tag_detail()` / `get_fact_confidence_history_batch()` — Batch Phase30 B1-B4 |
 | 新人上车路径 | ✅ 完成 | 2026-06-15 | requirements.in + lock / make setup + clean |
+| 开发服务守护脚本 | ✅ 完成 | 2026-11-23 | `scripts/devctl.sh` — 后台幂等启动 API(uvicorn --reload 8000) + 前端(next dev 3000)，子命令 start/stop/restart/status/logs，PID 落 data/run/、日志落 data/logs/，`make devctl` = start all — Phase 1000 Batch 154 |
 | 核心记忆引擎 | ✅ 完成 | 2026-06-15 | Store / usearch / Embed / Recall / Forgetting |
 | CLI 聊天界面 | ✅ 完成 | 2026-06-15 | rich 终端面板 + 召回/记忆可视化 |
 | 集成测试 | ✅ 完成 | 2026-06-22 | 12 tests — memory 全链路 + 多轮遗忘 + 索引持久化 + recall top_k + overflow 模拟 + 冲突检测 + 事实抽取 + 压缩 + 记忆增强 + 错误恢复 + 策略对比 — Batch 76-87, 138 |

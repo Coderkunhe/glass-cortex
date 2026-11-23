@@ -1,4 +1,4 @@
-.PHONY: help setup clean check check-repo check-safety check-comments check-docs check-contracts check-theme check-visual check-visual-update contract-snapshot hooks lint lint-fix type test api ship frontend-setup frontend-dev frontend-test frontend-lint frontend-check frontend-build
+.PHONY: help setup clean check check-repo check-safety check-comments check-docs check-contracts check-theme check-visual check-visual-update contract-snapshot hooks lint lint-fix type test api devctl ship frontend-setup frontend-dev frontend-test frontend-lint frontend-check frontend-build
 
 # ── 命令列表（默认目标）────────────────────────────────────────
 help:
@@ -22,6 +22,7 @@ help:
 	@echo "  make check-contracts  L3 契约签名变更影响分析"
 	@echo "  make contract-snapshot  更新契约签名快照基线"
 	@echo "  make dev        一键启动 API + 前端（开发模式）"
+	@echo "  make devctl     后台幂等启动 API+前端（自动热重载，关终端不中断）"
 	@echo "  make api        启动 FastAPI REST API (Phase 28 M1)"
 	@echo "  make hooks     安装 git hooks（pre-commit + pre-push 自动镜像）"
 	@echo "  make ship      全栈门禁 → 推送 Gitee → 自动镜像 GitHub（唯一推送命令）"
@@ -218,6 +219,11 @@ dev:
 	echo "✅ API http://localhost:8000"; \
 	echo "🌐 前端 http://localhost:3000"; \
 	cd frontend && npm run dev
+
+# ── 开发服务守护器（后台幂等启动 + 自动热重载，Phase 1000 Batch 154）─
+# 子命令 stop/restart/status/logs 直接调用 ./scripts/devctl.sh <cmd>
+devctl:
+	@bash scripts/devctl.sh start
 
 # ── Next.js 前端 (M2) ──────────────────────────────────────────
 frontend-setup:
