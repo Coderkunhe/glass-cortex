@@ -122,7 +122,46 @@ export function extractBestSnippet(
 }
 
 /**
+ * 从搜索摘要片段中剥离常见 Markdown 标记，供纯文本预览使用。
+ *
+ * 搜索结果预览（QuestionList / SearchModal 文本搜索）只做单行纯文本
+ * 截断，命中落在 `l0`–`l3` 富文本字段时，`###` / `**` / 表格管道符会
+ * 字面泄漏到预览中（I-157）。此函数做行内清洗：标题井号、粗体/斜体
+ * 星号、行内代码反引号、链接语法、表格管道符。
+ *
+ * 刻意**保留下划线** `_`——技术内容里 `max_tokens` 这类标识符极常见，
+ * 全局删 `_` 会破坏词形；也**不做 trim**——片段是整段摘要切出来的
+ * 左右两块，保留边界空格才能在拼接 `before + match + after` 时避免
+ * 相邻词粘连（如 `foo ` + `bar` 不能变成 `foobar`）。
+ *
+ * @param text 待清洗的片段文本
+ * @returns 剥离行内 Markdown 标记后的纯文本
+ */
+export function stripMarkdown(text: string): string {
+  if (!text) return "";
+  return (
+    text
+      // 链接 / 图片：[text](url) / ![alt](url) → text / alt
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+      // ATX 标题井号（要求 ≥2 个，避免误伤 C# 等单井号内容）
+      .replace(/#{2,6}\s+/g, "")
+      // 粗体 / 斜体星号（** / *** / *）
+      .replace(/\*{1,3}/g, "")
+      // 行内代码反引号
+      .replace(/`+/g, "")
+      // 表格管道符 → 单空格
+      .replace(/\s*\|\s*/g, " ")
+      // 折叠连续空白为单空格（保留边界空格，不 trim）
+      .replace(/\s+/g, " ")
+  );
+}
+
+/**
  * 将匹配摘要切分为三段：高亮前 + 高亮段 + 高亮后。
+ *
+ * 每段在切片后经 {@link stripMarkdown} 清洗行内 Markdown 标记——切片
+ * 严格按原始 `text` 的字符区间进行（保留 Fuse 匹配区间对齐），清洗
+ * 只作用于已切出的片段，因此高亮边界不会被 Markdown 剥离打乱。
  *
  * @param text 匹配字段的完整文本
  * @param ranges Fuse.js 返回的匹配区间
@@ -139,7 +178,7 @@ export function getSnippetParts(
 
   if (ranges.length === 0) {
     const t = text.slice(0, contextChars);
-    return { before: t, match: "", after: "" };
+    return { before: stripMarkdown(t), match: "", after: "" };
   }
 
   const [start, end] = ranges[0];
@@ -150,9 +189,9 @@ export function getSnippetParts(
   const suffix = ctxEnd < text.length ? "…" : "";
 
   return {
-    before: prefix + text.slice(ctxStart, start),
-    match: text.slice(start, end + 1),
-    after: text.slice(end + 1, ctxEnd) + suffix,
+    before: stripMarkdown(prefix + text.slice(ctxStart, start)),
+    match: stripMarkdown(text.slice(start, end + 1)),
+    after: stripMarkdown(text.slice(end + 1, ctxEnd) + suffix),
   };
 }
 

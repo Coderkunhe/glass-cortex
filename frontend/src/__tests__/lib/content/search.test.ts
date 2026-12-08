@@ -12,6 +12,7 @@ import {
   extractBestSnippet,
   getSnippetParts,
   renderSnippetParts,
+  stripMarkdown,
   FIELD_LABELS,
 } from "@/lib/content/search";
 
@@ -229,6 +230,44 @@ describe("getSnippetParts", () => {
     expect(parts.before).not.toContain("…");
     expect(parts.match).toBe("匹配");
     expect(parts.after).not.toContain("…");
+  });
+
+  it("strips markdown markers from snippet segments (I-157)", () => {
+    const text = "### 标题 **加粗** | 表格 | 内容";
+    const start = text.indexOf("加粗");
+    const parts = getSnippetParts(text, [[start, start + 1]], 30);
+    expect(parts.match).toBe("加粗");
+    expect(parts.before).not.toContain("#");
+    expect(parts.before).not.toContain("*");
+    expect(parts.after).not.toContain("*");
+    expect(parts.after).not.toContain("|");
+  });
+
+  it("preserves word boundaries so segments do not merge", () => {
+    const text = "foo **bar** baz";
+    const start = text.indexOf("bar");
+    const parts = getSnippetParts(text, [[start, start + 2]], 30);
+    // 拼接后保持空格分隔，不能变成 "foobarbaz"
+    expect(parts.before + parts.match + parts.after).toBe("foo bar baz");
+  });
+});
+
+describe("stripMarkdown", () => {
+  it("removes headings, bold, inline code, links and pipes", () => {
+    expect(stripMarkdown("### 标题")).toBe("标题");
+    expect(stripMarkdown("**粗体**")).toBe("粗体");
+    expect(stripMarkdown("`code`")).toBe("code");
+    expect(stripMarkdown("[链接](https://example.com)")).toBe("链接");
+    expect(stripMarkdown("a | b | c")).toBe("a b c");
+  });
+
+  it("keeps underscores in identifiers and single-hash content", () => {
+    expect(stripMarkdown("max_tokens")).toBe("max_tokens");
+    expect(stripMarkdown("C# 与 F#")).toBe("C# 与 F#");
+  });
+
+  it("returns empty string for empty input", () => {
+    expect(stripMarkdown("")).toBe("");
   });
 });
 
