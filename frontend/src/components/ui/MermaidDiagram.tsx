@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, useId } from "react";
-import mermaid from "mermaid";
 import ErrorDisplay from "@/components/ui/ErrorDisplay";
 import ImageViewer from "@/components/ui/ImageViewer";
 
@@ -53,7 +52,8 @@ interface MermaidDiagramProps {
  * Mermaid 流程图渲染组件。
  *
  * 使用 npm 安装的 mermaid 库在客户端渲染 SVG 流程图。
- * 由父组件通过 next/dynamic 懒加载（ssr: false），不阻塞首屏。
+ * mermaid 库在 useEffect 内通过 `await import("mermaid")` 动态加载（L13），
+ * 打成独立 chunk，不阻塞 /learn 首屏 bundle，视觉/交互行为不变。
  *
  * 监听 document.documentElement 的 data-theme 属性变化，
  * 自动切换 Mermaid 的 default / dark 主题。
@@ -109,6 +109,9 @@ export default function MermaidDiagram({
       try {
         setInitializing(true);
         setRenderError(null);
+
+        // L13 — mermaid 库动态加载（独立 chunk），首屏不阻塞。
+        const { default: mermaid } = await import("mermaid");
 
         const isDark = isDarkTheme;
         const theme = isDark ? "dark" : "neutral";
