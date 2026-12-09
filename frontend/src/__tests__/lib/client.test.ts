@@ -79,6 +79,85 @@ describe("api client", () => {
     await expect(api.chat({ user_input: "test", session_id: "" })).rejects.toThrow("LLM 不可用");
   });
 
+  // ── chatStream (SSE) ────────────────────────────────────────────────
+  // Phase 1000 B160 M16 — 统一 fetch 管道后仍锁住流式/缓存命中行为
+
+  describe("chatStream", () => {
+    it("forces stream:true and parses SSE token/done events", async () => {
+      const encoder = new TextEncoder();
+      const ssePayload =
+        'event: token\ndata: {"delta":"你"}\n\n' +
+        'event: token\ndata: {"delta":"好"}\n\n' +
+        'event: done\ndata: {"response_text":"你好","episode_id":7}\n\n';
+      const chunk = encoder.encode(ssePayload);
+      let readCount = 0;
+
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: { get: () => "text/event-stream" },
+        body: {
+          getReader: () => ({
+            read: vi.fn(async () => {
+              if (readCount === 0) {
+                readCount += 1;
+                return { done: false, value: chunk };
+              }
+              return { done: true, value: undefined };
+            }),
+          }),
+        },
+      });
+
+      const onToken = vi.fn();
+      const result = await api.chatStream(
+        { user_input: "你好", session_id: "" },
+        onToken,
+      );
+
+      expect(onToken).toHaveBeenCalledTimes(2);
+      expect(onToken.mock.calls[0][0]).toBe("你");
+      expect(onToken.mock.calls[1][0]).toBe("好");
+      expect(result.response_text).toBe("你好");
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining("/chat"),
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ user_input: "你好", session_id: "", stream: true }),
+        }),
+      );
+    });
+
+    it("handles cache-hit JSON response (non-SSE) as one-shot token", async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: { get: () => "application/json" },
+        json: () => Promise.resolve({ response_text: "缓存命中", episode_id: 1 }),
+      });
+
+      const onToken = vi.fn();
+      const result = await api.chatStream({ user_input: "hi", session_id: "" }, onToken);
+
+      expect(onToken).toHaveBeenCalledTimes(1);
+      expect(onToken).toHaveBeenCalledWith("缓存命中");
+      expect(result.response_text).toBe("缓存命中");
+    });
+
+    it("throws ApiClientError on non-ok response", async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        json: () =>
+          Promise.resolve({ error: "llm_unavailable", detail: "LLM 不可用" }),
+      });
+
+      await expect(
+        api.chatStream({ user_input: "test", session_id: "" }, vi.fn()),
+      ).rejects.toThrow("LLM 不可用");
+    });
+  });
+
   it("health() returns health data", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,

@@ -98,9 +98,34 @@ export class ApiClientError extends Error {
   }
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+/** 统一 fetch 管道入口：拼接 BASE_URL、合并 JSON 头、把非 2xx 响应归一成
+ *  ApiClientError，返回原始 Response 供调用方按需解析（JSON / SSE 流）。
+ *
+ *  不负责超时与重试——这两者是「请求策略」，由调用方决定：
+ *  - `request` 在 retry 循环内套用 30s 默认超时 + 网络错误重试；
+ *  - `chatStream` 直接调用，不套超时/重试（SSE 需长连接，中流 TypeError
+ *    重试会重复触发整条 LLM 管线）。 */
+async function doFetch(path: string, options: RequestInit = {}): Promise<Response> {
   const url = `${BASE_URL}${path}`;
+  const res = await fetch(url, {
+    headers: { "Content-Type": "application/json", ...options.headers },
+    ...options,
+  });
 
+  if (!res.ok) {
+    let body: ApiError;
+    try {
+      body = await res.json();
+    } catch {
+      body = { error: "unknown", detail: res.statusText };
+    }
+    throw new ApiClientError(res.status, body);
+  }
+
+  return res;
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   let lastError: unknown;
 
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
@@ -113,22 +138,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       : timeoutSignal;
 
     try {
-      const res = await fetch(url, {
-        headers: { "Content-Type": "application/json", ...options.headers },
-        ...options,
-        signal,
-      });
-
-      if (!res.ok) {
-        let body: ApiError;
-        try {
-          body = await res.json();
-        } catch {
-          body = { error: "unknown", detail: res.statusText };
-        }
-        throw new ApiClientError(res.status, body);
-      }
-
+      const res = await doFetch(path, { ...options, signal });
       return res.json() as Promise<T>;
     } catch (err) {
       lastError = err;
@@ -183,23 +193,14 @@ export const api = {
     onToken: (delta: string) => void,
     opts?: { signal?: AbortSignal },
   ): Promise<ChatResponse> => {
-    const url = `${BASE_URL}/chat`;
-    const res = await fetch(url, {
+    // 复用统一 fetch 管道（拼接 URL + JSON 头 + 非 2xx → ApiClientError）。
+    // 流式请求不套 request 的 30s 默认超时与网络重试：SSE 需长连接，取消
+    // 由调用方 signal 决定。
+    const res = await doFetch("/chat", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...body, stream: true }),
       signal: opts?.signal,
     });
-
-    if (!res.ok) {
-      let apiErr: ApiError;
-      try {
-        apiErr = await res.json();
-      } catch {
-        apiErr = { error: "unknown", detail: res.statusText };
-      }
-      throw new ApiClientError(res.status, apiErr);
-    }
 
     const contentType = res.headers.get("Content-Type") || "";
 
