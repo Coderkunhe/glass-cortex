@@ -133,3 +133,27 @@ CREATE TABLE IF NOT EXISTS schema_version (
     applied_at REAL NOT NULL DEFAULT (strftime('%s','now')),
     description TEXT NOT NULL
 );
+
+-- 外部文档库（RAG 支柱）— Phase 70
+-- documents 一行 = 用户上传的一个文档；document_chunks 一行 = 该文档的一个切块。
+-- 文档语义与 episode/fact 完全不同：无强度衰减、无置信度，按 document_id 归属、级联删除。
+CREATE TABLE IF NOT EXISTS documents (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    filename TEXT NOT NULL,
+    content_type TEXT NOT NULL DEFAULT 'text/plain',
+    chunk_count INTEGER NOT NULL DEFAULT 0,
+    created_at REAL NOT NULL DEFAULT (strftime('%s', 'now'))
+);
+
+CREATE TABLE IF NOT EXISTS document_chunks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    document_id INTEGER NOT NULL,
+    chunk_index INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    faiss_id INTEGER,
+    token_count INTEGER NOT NULL DEFAULT 0,
+    FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_document_chunks_doc
+    ON document_chunks(document_id, chunk_index);

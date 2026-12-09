@@ -1,6 +1,6 @@
 # 交接断点板（Handoff Board）
 
-> 最后更新: 2026-12-09 (B160 后)
+> 最后更新: 2026-12-09 (Phase 70 B1 后)
 > **规则**：每批 commit 前更新本文件「当前断点」段。新会话首条读本文件即知断点，**无需再记接头暗号**。
 > 快速查看：`make handoff` 打印当前断点段。`make check-docs` 基线会自动浮出 `🔖 当前断点` 行（SessionStart hook 每次重启都跑 → 重启即见，无需记暗号），并在断点板落后于需求日志时告警。
 
@@ -8,17 +8,16 @@
 
 ## 🔖 当前断点（下一步直接做这个）
 
-**继续 B161 — 下一远期项（待用户裁夺）**
+**继续 Phase 70 B2 — 检索 + 文档问答端点**
 
-- **抓手**：M16 已闭环，剩余远期 4 项，无「小·零感知」技术债可捡。
-- **选项**：① **C9 i18n**（大·价值高但重，需 Plan + sign-off）② **Q2/Q3/Q4 epic**（子编号 Q2-1..3 / Q3-1..4 / Q4-1..3 待用户 sign-off 后启动）。
-- **规模**：🔴 大型（任一选项都需 EnterPlanMode → 完整 Plan + Consumer Impact Analysis）。
+- **抓手**：B1 已交付后端地基（`DocumentStore` / `DocumentIndexer` / v13 表）。B2 建 `DocumentRetriever`（embed → search → 取 chunk → dedup/mrr）+ API 端点（`POST /documents/upload` 首个 multipart · `GET /documents` · `POST /documents/search` · `POST /documents/ask` · `DELETE /documents/{id}`）+ `src/bootstrap.py` 挂入 EngineBundle。
+- **规模**：🟡 标准（~5 文件 + 新 router）。
+- **注意**：B2 提交前须 **L5 拉通**（B159 拉通后累积已 2 批）。
 
 ## 📌 上一步完成
 
-- **B160** — M16 fetch 管道统一：`client.ts` 抽出 `doFetch` 统一管道（拼 URL + JSON 头 + 非 2xx → ApiClientError），`request` 与 `chatStream` 复用，删重复错误解析。
-- **B159** — L13 mermaid 懒加载提速：`MermaidDiagram.tsx` 静态 import → useEffect 内 `await import("mermaid")`，mermaid 退出 /learn 首屏 bundle。
-- 远期拆解：M16/L13 已闭环 → 剩余 Q2/Q3/Q4（已拆解）+ C9 共 4 项。
+- **Phase 70 B1** — RAG 后端地基：`DocumentConfig` 配置分组 + `documents`/`document_chunks` 表（v13 迁移）+ `DocumentStore` CRUD + `DocumentIndexer`（切块 → embed → 独立 usearch → 回写 chunk）。pytest 1368 pass。
+- **B160** — M16 fetch 管道统一（`doFetch` 抽出，chatStream 复用）。
 
 ## ⚠️ 下批前必做
 

@@ -336,6 +336,34 @@ class MemoryStore:
                 )
                 self._record_version(12, "Add episodes.session_id column and index")
 
+            # ── v13: Create documents + document_chunks tables (Phase 70 RAG 支柱) ──
+            if current_version < 13:
+                if "documents" not in tables:
+                    self.conn.execute(
+                        "CREATE TABLE documents ("
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                        "filename TEXT NOT NULL, "
+                        "content_type TEXT NOT NULL DEFAULT 'text/plain', "
+                        "chunk_count INTEGER NOT NULL DEFAULT 0, "
+                        "created_at REAL NOT NULL DEFAULT (strftime('%s', 'now')))"
+                    )
+                if "document_chunks" not in tables:
+                    self.conn.execute(
+                        "CREATE TABLE document_chunks ("
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                        "document_id INTEGER NOT NULL, "
+                        "chunk_index INTEGER NOT NULL, "
+                        "content TEXT NOT NULL, "
+                        "faiss_id INTEGER, "
+                        "token_count INTEGER NOT NULL DEFAULT 0, "
+                        "FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE)"
+                    )
+                    self.conn.execute(
+                        "CREATE INDEX idx_document_chunks_doc "
+                        "ON document_chunks(document_id, chunk_index)"
+                    )
+                self._record_version(13, "Create documents + document_chunks tables")
+
         except Exception:
             self.conn.execute("ROLLBACK")
             raise

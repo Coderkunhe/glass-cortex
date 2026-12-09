@@ -307,6 +307,21 @@ class ObservabilityConfig:
     trace_retention_limit: int = 0  # 0 = 无限，>0 = 保留最近 N 条管道 trace
 
 
+@dataclass(frozen=True)
+class DocumentConfig:
+    """外部文档库（RAG 支柱）配置——Phase 70 新增。
+
+    用户上传文档 → 切块 → 向量化 → 检索 → 增强生成。chunk_size/overlap
+    控制切块粒度，search_top_k/similarity_threshold 控制检索召回。
+    """
+
+    enabled: bool = False  # 文档库总开关，默认关闭（渐进上线）
+    chunk_size: int = 500  # 切块字符数（默认 500 字符）
+    chunk_overlap: int = 50  # 相邻块重叠字符数
+    search_top_k: int = 5  # 检索返回片段数
+    similarity_threshold: float = 0.2  # 最低余弦相似度阈值
+
+
 # ══════════════════════════════════════════════════════════════════════
 # Settings — 全局配置聚合根
 # ══════════════════════════════════════════════════════════════════════
@@ -355,6 +370,9 @@ class Settings:
     budget: BudgetConfig = field(default_factory=BudgetConfig)
     session_boundary: SessionBoundaryConfig = field(default_factory=SessionBoundaryConfig)
     observability: ObservabilityConfig = field(default_factory=ObservabilityConfig)
+
+    # ── Phase 70: RAG 外部文档库 ──
+    documents: DocumentConfig = field(default_factory=DocumentConfig)
 
     # ── 扩展槽 ──
     extra: SettingsExtra = field(default_factory=dict)  # type: ignore[assignment]  # TypedDict vs dict() factory — known mypy edge case
@@ -739,6 +757,11 @@ class Settings:
     def trace_retention_limit(self) -> int:
         return self.observability.trace_retention_limit
 
+    # ── DocumentConfig（Phase 70 RAG 支柱）──
+    @property
+    def document_library_enabled(self) -> bool:
+        return self.documents.enabled
+
     # ── 向后兼容类方法 ──
 
     @staticmethod
@@ -800,6 +823,13 @@ class Settings:
             if val <= 0:
                 raise ValueError(f"{name} must be > 0, got {val}")
 
+        # ── 文档切块：overlap 必须 < chunk_size，否则切块循环不前进 ──
+        if self.documents.chunk_overlap >= self.documents.chunk_size:
+            raise ValueError(
+                f"document chunk_overlap ({self.documents.chunk_overlap}) must be < "
+                f"chunk_size ({self.documents.chunk_size})"
+            )
+
     # ═══════════════════════════════════════════════════════════════
     # from_flat — 扁平字段名自动路由到嵌套 dataclass
     # ═══════════════════════════════════════════════════════════════
@@ -839,6 +869,7 @@ class Settings:
             f.name for f in SessionBoundaryConfig.__dataclass_fields__.values()
         }
         _observability_fields = {f.name for f in ObservabilityConfig.__dataclass_fields__.values()}
+        _documents_fields = {f.name for f in DocumentConfig.__dataclass_fields__.values()}
         _nested_fields = (
             _paths_fields
             | _embed_fields
@@ -860,6 +891,7 @@ class Settings:
             | _budget_fields
             | _session_boundary_fields
             | _observability_fields
+            | _documents_fields
         )
 
         flat: dict[str, Any] = {}
@@ -883,6 +915,7 @@ class Settings:
         budget: dict[str, Any] = {}
         session_boundary: dict[str, Any] = {}
         observability: dict[str, Any] = {}
+        documents: dict[str, Any] = {}
 
         for k, v in overrides.items():
             if v is None:
@@ -927,6 +960,8 @@ class Settings:
                 session_boundary[k] = v
             elif k in _observability_fields:
                 observability[k] = v
+            elif k in _documents_fields:
+                documents[k] = v
             else:
                 flat[k] = v
 
@@ -951,6 +986,7 @@ class Settings:
             budget=BudgetConfig(**budget),
             session_boundary=SessionBoundaryConfig(**session_boundary),
             observability=ObservabilityConfig(**observability),
+            documents=DocumentConfig(**documents),
             **flat,
         )
 

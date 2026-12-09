@@ -849,7 +849,7 @@ class TestSchemaVersioning:
     """
 
     def test_fresh_db_records_all_versions(self, tmp_path: Path) -> None:
-        """Fresh DB via MemoryStore.create() records all 12 migration versions."""
+        """Fresh DB via MemoryStore.create() records all 13 migration versions."""
         store = MemoryStore.create(str(tmp_path / "fresh.db"))
         assert store.conn is not None
 
@@ -862,16 +862,16 @@ class TestSchemaVersioning:
         }
         assert "schema_version" in tables
 
-        # All 12 versions recorded
+        # All 13 versions recorded
         rows = store.conn.execute(
             "SELECT version, description FROM schema_version ORDER BY version"
         ).fetchall()
-        assert len(rows) == 12
-        assert [r["version"] for r in rows] == list(range(1, 13))
+        assert len(rows) == 13
+        assert [r["version"] for r in rows] == list(range(1, 14))
 
         # PRAGMA user_version matches
         uv = store.conn.execute("PRAGMA user_version").fetchone()[0]
-        assert uv == 12
+        assert uv == 13
 
         store.close()
 
@@ -884,7 +884,7 @@ class TestSchemaVersioning:
 
         assert store.conn is not None
         rows = store.conn.execute("SELECT version FROM schema_version ORDER BY version").fetchall()
-        assert len(rows) == 12  # still 12, UNIQUE constraint prevents duplicates
+        assert len(rows) == 13  # still 13, UNIQUE constraint prevents duplicates
 
         store.close()
 
@@ -896,16 +896,16 @@ class TestSchemaVersioning:
         store1 = MemoryStore.create(db_path)
         store1.close()
 
-        # Reopen — all 12 migrations should be skipped (current_version == 12)
+        # Reopen — all 13 migrations should be skipped (current_version == 13)
         store2 = MemoryStore(db_path)
         store2.init_db()
 
         assert store2.conn is not None
         rows = store2.conn.execute("SELECT version FROM schema_version ORDER BY version").fetchall()
-        assert len(rows) == 12  # still exactly 12, no re-runs
+        assert len(rows) == 13  # still exactly 13, no re-runs
 
         uv = store2.conn.execute("PRAGMA user_version").fetchone()[0]
-        assert uv == 12
+        assert uv == 13
 
         store2.close()
 
@@ -1002,16 +1002,16 @@ class TestSchemaVersioning:
 
         assert store.conn is not None
         rows = store.conn.execute("SELECT version FROM schema_version ORDER BY version").fetchall()
-        assert len(rows) == 12
-        assert [r["version"] for r in rows] == list(range(1, 13))
+        assert len(rows) == 13
+        assert [r["version"] for r in rows] == list(range(1, 14))
 
         uv = store.conn.execute("PRAGMA user_version").fetchone()[0]
-        assert uv == 12
+        assert uv == 13
 
         store.close()
 
     def test_old_db_partial_migration_applies_remaining(self, tmp_path: Path) -> None:
-        """Old DB with only v1-v5 applied — v6-v12 applied + all 12 versions recorded."""
+        """Old DB with only v1-v5 applied — v6-v13 applied + all 13 versions recorded."""
         import sqlite3
 
         db_path = str(tmp_path / "old_partial.db")
@@ -1054,9 +1054,9 @@ class TestSchemaVersioning:
 
         assert store.conn is not None
 
-        # All 12 versions recorded
+        # All 13 versions recorded
         rows = store.conn.execute("SELECT version FROM schema_version ORDER BY version").fetchall()
-        assert len(rows) == 12
+        assert len(rows) == 13
 
         # Previously-missing tables now exist
         tables = {
@@ -1118,7 +1118,7 @@ class TestSchemaVersioning:
         migrated.close()
 
     def test_version_order_is_ascending(self, tmp_path: Path) -> None:
-        """Schema versions are recorded in ascending order (1, 2, ..., 12)."""
+        """Schema versions are recorded in ascending order (1, 2, ..., 13)."""
         store = MemoryStore.create(str(tmp_path / "test.db"))
         assert store.conn is not None
 
@@ -1126,7 +1126,7 @@ class TestSchemaVersioning:
             "SELECT version, applied_at FROM schema_version ORDER BY rowid"
         ).fetchall()
         versions = [r["version"] for r in rows]
-        assert versions == list(range(1, 13))
+        assert versions == list(range(1, 14))
 
         # applied_at timestamps should be non-decreasing (all recorded in same transaction)
         timestamps = [r["applied_at"] for r in rows]
