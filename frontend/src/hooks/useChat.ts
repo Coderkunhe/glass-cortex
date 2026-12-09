@@ -122,6 +122,8 @@ export function useChat(getParams?: () => ChatParams, streamEnabled: boolean = t
             model: params.model || undefined,
             temperature: params.temperature ?? undefined,
             max_tokens: params.max_tokens ?? undefined,
+            recall_top_k: params.recall_top_k,
+            recall_threshold: params.recall_threshold,
             include_system_prompt: true,
           },
           (delta: string) => {
@@ -181,6 +183,8 @@ export function useChat(getParams?: () => ChatParams, streamEnabled: boolean = t
             model: params.model || undefined,
             temperature: params.temperature ?? undefined,
             max_tokens: params.max_tokens ?? undefined,
+            recall_top_k: params.recall_top_k,
+            recall_threshold: params.recall_threshold,
             include_system_prompt: true,
           },
           { signal: controller.signal },

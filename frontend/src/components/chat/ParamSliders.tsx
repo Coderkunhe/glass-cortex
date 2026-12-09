@@ -178,7 +178,9 @@ function ForgettingCurveSVG({ lambda }: { lambda: number }) {
 /** 认知参数面板 — L2 记忆召回 + L3 上下文窗口 + L5 模型推理 + L6 遗忘曲线 折叠块。
  *
  *  在 Sidebar 中使用，通过 on*Change 写入 ChatParamsContext。
- *  L2/L6 参数当前仅 UI 展示，L3/L5 参数即时生效经 useChat 送达后端。 */
+ *  L2 的 top_k/recall_threshold、L3、L5 参数即时生效经 useChat 送达后端；
+ *  L6 遗忘曲线 λ 经「触发衰减」按钮走 POST /memory/decay；
+ *  L2 的 truncation/compress 参数后端聊天管线尚未消费，暂为展示态。 */
 export default function ParamSliders({
   l2,
   l3,

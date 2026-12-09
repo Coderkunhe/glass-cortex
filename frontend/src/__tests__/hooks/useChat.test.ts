@@ -145,6 +145,28 @@ describe("useChat", () => {
       });
     });
 
+    it("forwards L2 recall params to chatStream body (B158/M11)", async () => {
+      mockStreamResolve({
+        response_text: "ok",
+        episode_id: 1,
+        intent: null,
+        context_meta: {},
+        api_trace: {},
+        recall_items: [],
+      });
+      const { result } = renderHook(() =>
+        useChat(() => ({ recall_top_k: 7, recall_threshold: 0.2 })),
+      );
+
+      await act(async () => {
+        await result.current.sendMessage("hi");
+      });
+
+      const body = mockChatStream.mock.calls[0][0] as Record<string, unknown>;
+      expect(body.recall_top_k).toBe(7);
+      expect(body.recall_threshold).toBe(0.2);
+    });
+
     it("on success, appends assistant message with response data", async () => {
       const responseData = {
         response_text: "你好！有什么可以帮你的？",

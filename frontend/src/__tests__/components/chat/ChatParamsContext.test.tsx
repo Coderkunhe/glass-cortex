@@ -221,7 +221,7 @@ describe("ChatParamsContext", () => {
 
   // ── toChatParams ──
 
-  it("toChatParams maps L3 + L5 fields to ChatParams shape", () => {
+  it("toChatParams maps L2 recall + L3 + L5 fields to ChatParams shape", () => {
     renderProvider();
     fireEvent.click(screen.getByTestId("to-params"));
 
@@ -236,6 +236,9 @@ describe("ChatParamsContext", () => {
     expect(out.model).toBeUndefined();
     expect(out.temperature).toBe(DEFAULT_L5_INFERENCE.temperature);
     expect(out.max_tokens).toBe(DEFAULT_L5_INFERENCE.max_tokens);
+    // B158 (M11): L2 recall params now wired end-to-end
+    expect(out.recall_top_k).toBe(DEFAULT_L2_RECALL.top_k);
+    expect(out.recall_threshold).toBe(DEFAULT_L2_RECALL.recall_threshold);
   });
 
   // ── resetToDefaults ──

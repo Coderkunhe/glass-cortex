@@ -116,12 +116,20 @@ export const DEFAULT_L6_DECAY: L6DecayParams = {
 
 // ── 聚合类型（传给 useChat 的最小集合）──────────────────────────────
 
-/** L3 + L5 参数经 useChat → api.chat() 送达后端。
- *  L2 + L6 参数在 Context 中存储展示，接线留待后续 Batch。 */
+/** 经 useChat → api.chat() 送达后端的认知参数。
+ *
+ *  已接通：L3（context_window_size/overflow_strategy）+ L5（model/temperature/
+ *  max_tokens）+ L2 的 top_k/recall_threshold（→ 后端 recall_top_k/recall_threshold）。
+ *  L6 遗忘曲线 λ 不随 chat 请求下发——经「触发衰减」按钮走 POST /memory/decay。
+ *  L2 的 truncation_threshold/compress_threshold 后端聊天管线尚未消费，暂为展示态。 */
 export interface ChatParams {
   context_window_size?: number;
   context_overflow_strategy?: OverflowStrategy;
   model?: string;
   temperature?: number;
   max_tokens?: number;
+  /** L2 召回条数（映射后端 recall_top_k，默认 5） */
+  recall_top_k?: number;
+  /** L2 最低相关性阈值（映射后端 recall_threshold，默认 0.1） */
+  recall_threshold?: number;
 }

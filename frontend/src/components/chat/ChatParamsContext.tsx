@@ -156,9 +156,11 @@ export function ChatParamsProvider({ children }: { children: ReactNode }) {
         model: overrideModel ?? undefined,
         temperature: l5.temperature,
         max_tokens: l5.max_tokens,
+        recall_top_k: l2.top_k,
+        recall_threshold: l2.recall_threshold,
       };
     },
-    [l3, l5],
+    [l2, l3, l5],
   );
 
   // ── Cross-cutting: resetToDefaults (resets all three domains) ──
