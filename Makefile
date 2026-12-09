@@ -1,4 +1,4 @@
-.PHONY: help setup clean check check-repo check-safety check-comments check-docs check-contracts check-theme check-visual check-visual-update contract-snapshot hooks lint lint-fix type test api devctl ship frontend-setup frontend-dev frontend-test frontend-lint frontend-check frontend-build
+.PHONY: help setup clean check check-repo check-safety check-comments check-docs check-contracts check-theme check-visual check-visual-update contract-snapshot hooks lint lint-fix type test api devctl handoff ship frontend-setup frontend-dev frontend-test frontend-lint frontend-check frontend-build
 
 # ── 命令列表（默认目标）────────────────────────────────────────
 help:
@@ -18,6 +18,7 @@ help:
 	@echo "  make test      仅 pytest"
 	@echo "  make check-comments  规范性注释检查（协作纪律 17，ruff pydocstyle）"
 	@echo "  make check-docs  文档完整性 + 需求验证覆盖 + L2/L3/L4/L5 检查"
+	@echo "  make handoff   打印当前断点（docs/handoff.md「当前断点」段，重启后第一眼）"
 	@echo "  make check-docs-patch  增量文档检查（快速，仅检查变更文件）"
 	@echo "  make check-contracts  L3 契约签名变更影响分析"
 	@echo "  make contract-snapshot  更新契约签名快照基线"
@@ -108,6 +109,10 @@ test:
 # ── 文档检查（Python 脚本，详见 tools/check_docs.py）─────────
 check-docs:
 	@PYTHONPATH=. ./venv/bin/python tools/check_docs.py
+
+# ── 断点板 — 打印当前断点（新会话 / 重启后第一眼）─────────────
+handoff:
+	@awk '/^## 🔖 当前断点/{f=1} /^## 📌 上一步/{f=0} f' docs/handoff.md
 
 # 静默模式 — 只输出摘要行（✅/❌/⚠️），用于 Pre-flight 减少上下文污染
 check-docs-quiet:
