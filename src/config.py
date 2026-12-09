@@ -18,6 +18,7 @@ from typing import Any, TypedDict
 # ── 文件名/URL 常量（避免硬编码散落各模块）──
 DB_FILENAME = "memory.db"
 INDEX_FILENAME = "index.usearch"
+DOCUMENTS_INDEX_FILENAME = "documents.usearch"
 LOG_FILENAME = "glasscortex.log"
 DEFAULT_PROFILE = "default"
 
@@ -72,6 +73,11 @@ class PathsConfig:
             if self.index_path is not None
             else self.profile_data_dir / INDEX_FILENAME
         )
+
+    @property
+    def resolved_documents_index_path(self) -> Path:
+        """解析后的文档向量索引路径——独立于记忆索引（RAG 支柱 Phase 70）。"""
+        return self.profile_data_dir / DOCUMENTS_INDEX_FILENAME
 
     @staticmethod
     def sanitize_profile_name(name: str) -> str:
@@ -413,6 +419,10 @@ class Settings:
     @property
     def resolved_index_path(self) -> Path:
         return self.paths.resolved_index_path
+
+    @property
+    def resolved_documents_index_path(self) -> Path:
+        return self.paths.resolved_documents_index_path
 
     # ── EmbedConfig ──
     @property

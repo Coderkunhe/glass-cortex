@@ -23,6 +23,7 @@ from api.routers import (
     admin,
     chat,
     context,
+    documents,
     health,
     lab,
     logs,
@@ -216,6 +217,7 @@ app.include_router(profiles.router)
 app.include_router(metrics.router)
 app.include_router(traces.router)
 app.include_router(context.router)
+app.include_router(documents.router)
 app.include_router(planner.router)
 app.include_router(session.router)
 app.include_router(logs.router)

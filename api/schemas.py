@@ -1143,3 +1143,66 @@ class PlanOverrideResponse(BaseModel):
     applied: int = Field(..., description="成功应用的干预数量")
     rejected: int = Field(0, description="因状态冲突被拒绝的干预数量")
     detail: PlanDetailOut
+
+
+# ── RAG 外部文档库（Phase 70）───────────────────────────────────────────
+
+
+class DocumentInfo(BaseModel):
+    """文档列表项——一个用户上传的文档元数据。"""
+
+    id: int
+    filename: str
+    content_type: str = "text/plain"
+    chunk_count: int = 0
+    created_at: float | None = None
+
+
+class DocumentChunk(BaseModel):
+    """检索命中的文档切块——带相似度与来源。"""
+
+    document_id: int
+    document_name: str
+    chunk_index: int
+    content: str
+    similarity: float
+    token_count: int = 0
+
+
+class DocumentUploadResponse(BaseModel):
+    """POST /documents/upload 响应——文档入库结果。"""
+
+    document_id: int
+    filename: str
+    chunk_count: int
+
+
+class DocumentSearchRequest(BaseModel):
+    """POST /documents/search 请求体。"""
+
+    query: str = Field(..., min_length=1, description="检索查询文本")
+    top_k: int = Field(5, ge=1, le=50, description="最大返回片段数")
+    threshold: float = Field(0.2, ge=0.0, le=1.0, description="最低相似度阈值")
+
+
+class DocumentSearchResponse(BaseModel):
+    """POST /documents/search 响应——检索命中的切块列表。"""
+
+    query: str
+    chunks: list[DocumentChunk]
+    count: int
+
+
+class DocumentAskRequest(BaseModel):
+    """POST /documents/ask 请求体——检索 + 增强生成。"""
+
+    query: str = Field(..., min_length=1, description="用户问题")
+    top_k: int = Field(5, ge=1, le=20, description="注入回答的片段数")
+
+
+class DocumentAskResponse(BaseModel):
+    """POST /documents/ask 响应——带引用的回答 + 用到的切块。"""
+
+    query: str
+    answer: str
+    chunks: list[DocumentChunk]

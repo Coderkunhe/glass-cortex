@@ -6,7 +6,9 @@
 
 from __future__ import annotations
 
+from src.rag.document_index import get_document_index, save_document_index
 from src.rag.document_indexer import DocumentIndexer, chunk_text
+from src.rag.document_retriever import DocumentRetriever
 from src.rag.document_store import DocumentChunkRow, DocumentRow, DocumentStore
 
 __all__ = [
@@ -14,5 +16,8 @@ __all__ = [
     "DocumentRow",
     "DocumentChunkRow",
     "DocumentIndexer",
+    "DocumentRetriever",
+    "get_document_index",
+    "save_document_index",
     "chunk_text",
 ]

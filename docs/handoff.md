@@ -1,6 +1,6 @@
 # 交接断点板（Handoff Board）
 
-> 最后更新: 2026-12-09 (Phase 70 B1 后)
+> 最后更新: 2026-12-10 (Phase 70 B2 后)
 > **规则**：每批 commit 前更新本文件「当前断点」段。新会话首条读本文件即知断点，**无需再记接头暗号**。
 > 快速查看：`make handoff` 打印当前断点段。`make check-docs` 基线会自动浮出 `🔖 当前断点` 行（SessionStart hook 每次重启都跑 → 重启即见，无需记暗号），并在断点板落后于需求日志时告警。
 
@@ -8,16 +8,16 @@
 
 ## 🔖 当前断点（下一步直接做这个）
 
-**继续 Phase 70 B2 — 检索 + 文档问答端点**
+**继续 Phase 70 B3 — 前端 /rag 页面（上手操作面）**
 
-- **抓手**：B1 已交付后端地基（`DocumentStore` / `DocumentIndexer` / v13 表）。B2 建 `DocumentRetriever`（embed → search → 取 chunk → dedup/mrr）+ API 端点（`POST /documents/upload` 首个 multipart · `GET /documents` · `POST /documents/search` · `POST /documents/ask` · `DELETE /documents/{id}`）+ `src/bootstrap.py` 挂入 EngineBundle。
-- **规模**：🟡 标准（~5 文件 + 新 router）。
-- **注意**：B2 提交前须 **L5 拉通**（B159 拉通后累积已 2 批）。
+- **抓手**：B1/B2 已交付后端（`/documents` 端点 + 检索 + 问答）。B3 建前端 `/rag` 页：`lib/api/types-rag.ts` + `client.ts` RAG 分节（**doFetch 加 FormData 分支**，绕开 JSON 头）+ `app/rag/page.tsx` + `components/rag/RagShell.tsx` + 上传/检索/调参面板 + `navLinks.ts` 加 `/rag`。
+- **规模**：🟡 标准（~6 文件 + 前端）。
+- **注意**：前端提交先起后端（check-theme/check-coordination 需 `/health` 200）。
 
 ## 📌 上一步完成
 
-- **Phase 70 B1** — RAG 后端地基：`DocumentConfig` 配置分组 + `documents`/`document_chunks` 表（v13 迁移）+ `DocumentStore` CRUD + `DocumentIndexer`（切块 → embed → 独立 usearch → 回写 chunk）。pytest 1368 pass。
-- **B160** — M16 fetch 管道统一（`doFetch` 抽出，chatStream 复用）。
+- **Phase 70 B2** — RAG 检索 + 端点：`DocumentRetriever` + `document_index` 懒加载单例 + `api/routers/documents.py`（upload/list/search/ask/delete）+ 8 tests。pytest 1376 pass。L5 拉通已复位。
+- **Phase 70 B1** — RAG 后端地基：`DocumentConfig` + v13 迁移 + `DocumentStore` + `DocumentIndexer`。
 
 ## ⚠️ 下批前必做
 

@@ -1,0 +1,148 @@
+"""RAG 外部文档库端点——文档上传/列表/检索/问答/删除。
+
+Phase 70：首个 multipart 上传端点。文档向量走独立 usearch 索引
+（get_document_index），与记忆索引隔离。
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, File, HTTPException, UploadFile
+
+from api.dependencies import EnginesDep
+from api.schemas import (
+    DocumentAskRequest,
+    DocumentAskResponse,
+    DocumentChunk,
+    DocumentInfo,
+    DocumentSearchRequest,
+    DocumentSearchResponse,
+    DocumentUploadResponse,
+)
+from src.config import settings
+from src.rag import (
+    DocumentIndexer,
+    DocumentRetriever,
+    DocumentStore,
+    get_document_index,
+    save_document_index,
+)
+
+router = APIRouter(prefix="/documents", tags=["documents"])
+
+
+def _doc_store(engines: Any) -> DocumentStore:
+    """从 engines 解包 MemoryStore 并包装成 DocumentStore。"""
+    store, *_rest = engines
+    return DocumentStore(store)
+
+
+@router.get("", response_model=list[DocumentInfo])
+def list_documents(engines: Any = EnginesDep) -> list[DocumentInfo]:
+    """列出全部文档，按创建时间倒序。"""
+    return [DocumentInfo(**d) for d in _doc_store(engines).list_documents()]
+
+
+@router.post("/upload", response_model=DocumentUploadResponse)
+async def upload_document(
+    file: UploadFile = File(...),  # noqa: B008
+    engines: Any = EnginesDep,
+) -> DocumentUploadResponse:
+    """上传一个文档（UTF-8 文本），切块 + 向量化 + 入库。"""
+    raw = await file.read()
+    try:
+        content = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(status_code=400, detail="仅支持 UTF-8 编码的文本文件") from exc
+
+    filename = file.filename or "untitled.txt"
+    docs = _doc_store(engines)
+    indexer = DocumentIndexer(docs, get_document_index())
+
+    doc_id = docs.add_document(filename)
+    chunk_count = indexer.index_document(doc_id, content)
+    save_document_index()
+
+    return DocumentUploadResponse(
+        document_id=doc_id,
+        filename=filename,
+        chunk_count=chunk_count,
+    )
+
+
+@router.post("/search", response_model=DocumentSearchResponse)
+def search_documents(
+    body: DocumentSearchRequest,
+    engines: Any = EnginesDep,
+) -> DocumentSearchResponse:
+    """检索文档切块，返回带相似度的命中列表。"""
+    docs = _doc_store(engines)
+    retriever = DocumentRetriever(docs, get_document_index())
+    chunks = retriever.search(body.query, top_k=body.top_k, threshold=body.threshold)
+    return DocumentSearchResponse(
+        query=body.query,
+        chunks=[DocumentChunk(**c) for c in chunks],
+        count=len(chunks),
+    )
+
+
+@router.post("/ask", response_model=DocumentAskResponse)
+def ask_documents(
+    body: DocumentAskRequest,
+    engines: Any = EnginesDep,
+) -> DocumentAskResponse:
+    """检索 + 增强生成——基于文档片段回答问题，引用来源。"""
+    docs = _doc_store(engines)
+    retriever = DocumentRetriever(docs, get_document_index())
+    chunks = retriever.search(
+        body.query,
+        top_k=body.top_k,
+        threshold=settings.documents.similarity_threshold,
+    )
+    if not chunks:
+        raise HTTPException(status_code=404, detail="文档库中没有相关片段")
+
+    chunk_models = [DocumentChunk(**c) for c in chunks]
+    context = "\n\n".join(f"[{c.document_name}#{c.chunk_index}]\n{c.content}" for c in chunk_models)
+    system_prompt = (
+        "你是文档问答助手。只基于用户提供的文档片段回答问题，"
+        "并在引用处标注来源 [文档名#片段号]。片段不足以回答时明说不知道。"
+    )
+    user_prompt = f"文档片段：\n{context}\n\n用户问题：{body.query}"
+
+    _store, _idx, _recall, _forget, chat, _ledger, _planner = engines
+    try:
+        response = chat.client.chat.completions.create(
+            model=settings.llm_model,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            max_tokens=settings.llm_max_tokens,
+            temperature=settings.llm_temperature,
+        )
+        answer = response.choices[0].message.content or ""
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"文档问答生成失败: {exc}") from exc
+
+    return DocumentAskResponse(query=body.query, answer=answer, chunks=chunk_models)
+
+
+@router.delete("/{document_id}", response_model=DocumentInfo)
+def delete_document(
+    document_id: int,
+    engines: Any = EnginesDep,
+) -> DocumentInfo:
+    """删除文档 + 级联删 chunk，并从向量索引移除。"""
+    docs = _doc_store(engines)
+    doc = docs.get_document(document_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail=f"文档 {document_id} 不存在")
+
+    faiss_ids = docs.delete_document(document_id)
+    if faiss_ids:
+        get_document_index().remove_faiss_ids(faiss_ids)
+        save_document_index()
+
+    return DocumentInfo(**doc)
