@@ -121,3 +121,13 @@ export type {
   DocContentResponse,
   DocSearchResult,
 } from "./types-admin";
+
+export type {
+  DocumentInfo,
+  DocumentChunk,
+  DocumentUploadResponse,
+  DocumentSearchRequest,
+  DocumentSearchResponse,
+  DocumentAskRequest,
+  DocumentAskResponse,
+} from "./types-rag";

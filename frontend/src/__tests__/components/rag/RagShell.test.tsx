@@ -1,0 +1,103 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+
+import RagShell from "@/components/rag/RagShell";
+
+const mockFetch = vi.fn();
+global.fetch = mockFetch;
+
+function jsonRes(body: unknown) {
+  return { ok: true, json: () => Promise.resolve(body) };
+}
+
+function buildDoc(overrides?: Record<string, unknown>) {
+  return {
+    id: 1,
+    filename: "notes.txt",
+    content_type: "text/plain",
+    chunk_count: 3,
+    created_at: 1719000000,
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  mockFetch.mockReset();
+});
+
+afterEach(cleanup);
+
+describe("RagShell", () => {
+  it("loads and renders the document list", async () => {
+    mockFetch.mockResolvedValueOnce(jsonRes([buildDoc()]));
+    render(<RagShell />);
+
+    expect(await screen.findByText("notes.txt")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "文档库" })).toBeInTheDocument();
+  });
+
+  it("shows empty state when there are no documents", async () => {
+    mockFetch.mockResolvedValueOnce(jsonRes([]));
+    render(<RagShell />);
+
+    expect(await screen.findByText("暂无文档")).toBeInTheDocument();
+  });
+
+  it("searches and renders matching chunks", async () => {
+    mockFetch.mockResolvedValueOnce(jsonRes([])); // initial list
+    mockFetch.mockResolvedValueOnce(
+      jsonRes({
+        query: "hello",
+        count: 1,
+        chunks: [
+          {
+            document_id: 1,
+            document_name: "notes.txt",
+            chunk_index: 0,
+            content: "hello world",
+            similarity: 0.9,
+            token_count: 10,
+          },
+        ],
+      }),
+    );
+    render(<RagShell />);
+    await screen.findByText("暂无文档"); // wait for mount
+
+    fireEvent.change(screen.getByLabelText("检索查询"), {
+      target: { value: "hello" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /检索/ }));
+
+    expect(await screen.findByText("notes.txt#0")).toBeInTheDocument();
+    expect(screen.getByText("hello world")).toBeInTheDocument();
+  });
+
+  it("asks and renders the answer", async () => {
+    mockFetch.mockResolvedValueOnce(jsonRes([]));
+    mockFetch.mockResolvedValueOnce(
+      jsonRes({ query: "question", answer: "这是回答", chunks: [] }),
+    );
+    render(<RagShell />);
+    await screen.findByText("暂无文档");
+
+    fireEvent.change(screen.getByLabelText("问答问题"), {
+      target: { value: "question" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /提问/ }));
+
+    expect(await screen.findByText("这是回答")).toBeInTheDocument();
+  });
+
+  it("deletes a document and reloads the list", async () => {
+    mockFetch.mockResolvedValueOnce(jsonRes([buildDoc()]));
+    mockFetch.mockResolvedValueOnce(jsonRes(buildDoc())); // DELETE response
+    mockFetch.mockResolvedValueOnce(jsonRes([])); // reload → empty
+    render(<RagShell />);
+    await screen.findByText("notes.txt");
+
+    fireEvent.click(screen.getByRole("button", { name: "删除 notes.txt" }));
+
+    expect(await screen.findByText("暂无文档")).toBeInTheDocument();
+  });
+});

@@ -806,6 +806,98 @@ describe("api client", () => {
     await expect(api.getPlan(9999)).rejects.toThrow("Plan run 9999 不存在");
   });
 
+  // ── RAG Documents (Phase 70) ────────────────────────────────────────
+
+  describe("RAG documents", () => {
+    it("listDocuments() returns document list", async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: () =>
+          Promise.resolve([
+            { id: 1, filename: "notes.txt", content_type: "text/plain", chunk_count: 3, created_at: 1719000000 },
+          ]),
+      });
+
+      const result = await api.listDocuments();
+      expect(result).toHaveLength(1);
+      expect(result[0].filename).toBe("notes.txt");
+    });
+
+    it("uploadDocument() sends FormData body without JSON Content-Type header", async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: () =>
+          Promise.resolve({ document_id: 1, filename: "hello.txt", chunk_count: 1 }),
+      });
+
+      const file = new File(["hello world"], "hello.txt", { type: "text/plain" });
+      await api.uploadDocument(file);
+
+      const [url, init] = mockFetch.mock.calls[0];
+      expect(url).toContain("/documents/upload");
+      expect(init.method).toBe("POST");
+      expect(init.body).toBeInstanceOf(FormData);
+      // multipart 上传不能手动指定 Content-Type——交给浏览器生成 multipart 边界
+      expect(init.headers).toBeUndefined();
+    });
+
+    it("searchDocuments() sends correct POST body", async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            query: "hello",
+            count: 1,
+            chunks: [
+              { document_id: 1, document_name: "notes.txt", chunk_index: 0, content: "hello", similarity: 0.9, token_count: 5 },
+            ],
+          }),
+      });
+
+      const result = await api.searchDocuments({ query: "hello", top_k: 5, threshold: 0.2 });
+      expect(result.count).toBe(1);
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining("/documents/search"),
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ query: "hello", top_k: 5, threshold: 0.2 }),
+        }),
+      );
+    });
+
+    it("askDocuments() returns answer with citations", async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            query: "what",
+            answer: "答案",
+            chunks: [
+              { document_id: 1, document_name: "notes.txt", chunk_index: 0, content: "ctx", similarity: 0.8, token_count: 3 },
+            ],
+          }),
+      });
+
+      const result = await api.askDocuments({ query: "what", top_k: 5 });
+      expect(result.answer).toBe("答案");
+      expect(result.chunks).toHaveLength(1);
+    });
+
+    it("deleteDocument() sends DELETE to /documents/:id", async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: () =>
+          Promise.resolve({ id: 7, filename: "notes.txt", content_type: "text/plain", chunk_count: 3, created_at: null }),
+      });
+
+      await api.deleteDocument(7);
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining("/documents/7"),
+        expect.objectContaining({ method: "DELETE" }),
+      );
+    });
+  });
+
   // ── Retry behaviour ──────────────────────────────────────────────────
   // Network errors (TypeError from fetch) are retried up to 2 times.
   // HTTP errors (4xx, 5xx) are NOT retried — the request may have

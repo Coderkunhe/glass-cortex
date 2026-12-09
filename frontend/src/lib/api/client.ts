@@ -57,6 +57,12 @@ import type {
   DocListItem,
   DocContentResponse,
   DocSearchResult,
+  DocumentInfo,
+  DocumentUploadResponse,
+  DocumentSearchRequest,
+  DocumentSearchResponse,
+  DocumentAskRequest,
+  DocumentAskResponse,
 } from "./types";
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -107,10 +113,15 @@ export class ApiClientError extends Error {
  *    重试会重复触发整条 LLM 管线）。 */
 async function doFetch(path: string, options: RequestInit = {}): Promise<Response> {
   const url = `${BASE_URL}${path}`;
-  const res = await fetch(url, {
-    headers: { "Content-Type": "application/json", ...options.headers },
-    ...options,
-  });
+  // multipart 上传（FormData body）不能手动指定 Content-Type——需由浏览器
+  // 自动附带 multipart/form-data 边界，否则后端收不到正确的文件分界。
+  // 其余请求仍默认 JSON。
+  const isMultipart =
+    typeof FormData !== "undefined" && options.body instanceof FormData;
+  const headers = isMultipart
+    ? options.headers
+    : { "Content-Type": "application/json", ...options.headers };
+  const res = await fetch(url, { ...options, headers });
 
   if (!res.ok) {
     let body: ApiError;
@@ -549,4 +560,37 @@ export const api = {
   /** Admin 全局文档全文搜索 (GET /admin/search?q=) */
   searchDocs: (q: string) =>
     request<DocSearchResult[]>(`/admin/search?q=${encodeURIComponent(q)}`),
+
+  // ── RAG Documents (Phase 70) ────────────────────────────────────────
+
+  /** 列出全部文档（按创建时间倒序） */
+  listDocuments: () => request<DocumentInfo[]>("/documents"),
+
+  /** 上传一个文档（UTF-8 文本）——multipart/form-data，走 doFetch 的 FormData 分支 */
+  uploadDocument: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request<DocumentUploadResponse>("/documents/upload", {
+      method: "POST",
+      body: form,
+    });
+  },
+
+  /** 检索文档切块，返回带相似度的命中列表 */
+  searchDocuments: (body: DocumentSearchRequest) =>
+    request<DocumentSearchResponse>("/documents/search", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  /** 检索 + 增强生成——基于文档片段回答问题并引用来源 */
+  askDocuments: (body: DocumentAskRequest) =>
+    request<DocumentAskResponse>("/documents/ask", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  /** 删除文档 + 级联删 chunk，并从向量索引移除 */
+  deleteDocument: (documentId: number) =>
+    request<DocumentInfo>(`/documents/${documentId}`, { method: "DELETE" }),
 };
