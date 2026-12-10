@@ -1158,6 +1158,16 @@ class DocumentInfo(BaseModel):
     created_at: float | None = None
 
 
+class DocumentLibraryStatus(BaseModel):
+    """文档库功能开关状态——/rag 页据此渲染禁用态。
+
+    开关关闭（``DOCUMENTS__ENABLED=0``）时 /documents 五端点一律 503，
+    前端先探测此状态，避免每个操作都撞 503 报错横幅。
+    """
+
+    enabled: bool
+
+
 class DocumentChunk(BaseModel):
     """检索命中的文档切块——带相似度与来源。"""
 

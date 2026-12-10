@@ -110,6 +110,14 @@ def test_disabled_endpoints_refuse_with_503(tmp_path: Path) -> None:
         assert client.delete("/documents/1").status_code == 503
 
 
+def test_status_reports_enabled_flag(tmp_path: Path) -> None:
+    """状态端点始终 200 返回开关状态——不受五端点 503 门禁影响（前端据此渲染禁用态）。"""
+    with _doc_client(tmp_path) as client:
+        assert client.get("/documents/status").json() == {"enabled": True}
+    with _doc_client(tmp_path, enabled=False) as client:
+        assert client.get("/documents/status").json() == {"enabled": False}
+
+
 def test_delete_missing_returns_404(tmp_path: Path) -> None:
     """删除不存在的文档返回 404。"""
     with _doc_client(tmp_path) as client:

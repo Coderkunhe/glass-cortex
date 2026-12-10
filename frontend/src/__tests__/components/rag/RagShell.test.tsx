@@ -10,6 +10,11 @@ function jsonRes(body: unknown) {
   return { ok: true, json: () => Promise.resolve(body) };
 }
 
+/** 文档库开关状态响应（默认启用）。 */
+function statusRes(enabled = true) {
+  return jsonRes({ enabled });
+}
+
 function buildDoc(overrides?: Record<string, unknown>) {
   return {
     id: 1,
@@ -29,6 +34,7 @@ afterEach(cleanup);
 
 describe("RagShell", () => {
   it("loads and renders the document list", async () => {
+    mockFetch.mockResolvedValueOnce(statusRes());
     mockFetch.mockResolvedValueOnce(jsonRes([buildDoc()]));
     render(<RagShell />);
 
@@ -37,13 +43,26 @@ describe("RagShell", () => {
   });
 
   it("shows empty state when there are no documents", async () => {
+    mockFetch.mockResolvedValueOnce(statusRes());
     mockFetch.mockResolvedValueOnce(jsonRes([]));
     render(<RagShell />);
 
     expect(await screen.findByText("暂无文档")).toBeInTheDocument();
   });
 
+  it("renders disabled banner and hides controls when documents are disabled", async () => {
+    mockFetch.mockResolvedValueOnce(statusRes(false));
+    render(<RagShell />);
+
+    expect(await screen.findByText("文档库功能未启用")).toBeInTheDocument();
+    // 操作控件全部隐藏，不渲染上传/检索/问答入口
+    expect(screen.queryByRole("button", { name: "上传" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("检索查询")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("问答问题")).not.toBeInTheDocument();
+  });
+
   it("searches and renders matching chunks", async () => {
+    mockFetch.mockResolvedValueOnce(statusRes());
     mockFetch.mockResolvedValueOnce(jsonRes([])); // initial list
     mockFetch.mockResolvedValueOnce(
       jsonRes({
@@ -74,6 +93,7 @@ describe("RagShell", () => {
   });
 
   it("asks and renders the answer", async () => {
+    mockFetch.mockResolvedValueOnce(statusRes());
     mockFetch.mockResolvedValueOnce(jsonRes([]));
     mockFetch.mockResolvedValueOnce(
       jsonRes({ query: "question", answer: "这是回答", chunks: [] }),
@@ -90,6 +110,7 @@ describe("RagShell", () => {
   });
 
   it("shows a friendly no-match message when ask returns 404", async () => {
+    mockFetch.mockResolvedValueOnce(statusRes());
     mockFetch.mockResolvedValueOnce(jsonRes([])); // initial list
     mockFetch.mockResolvedValueOnce({
       ok: false,
@@ -115,6 +136,7 @@ describe("RagShell", () => {
   });
 
   it("deletes a document and reloads the list", async () => {
+    mockFetch.mockResolvedValueOnce(statusRes());
     mockFetch.mockResolvedValueOnce(jsonRes([buildDoc()]));
     mockFetch.mockResolvedValueOnce(jsonRes(buildDoc())); // DELETE response
     mockFetch.mockResolvedValueOnce(jsonRes([])); // reload → empty

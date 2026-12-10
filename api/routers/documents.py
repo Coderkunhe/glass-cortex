@@ -16,6 +16,7 @@ from api.schemas import (
     DocumentAskResponse,
     DocumentChunk,
     DocumentInfo,
+    DocumentLibraryStatus,
     DocumentSearchRequest,
     DocumentSearchResponse,
     DocumentUploadResponse,
@@ -60,6 +61,19 @@ def list_documents(engines: Any = EnginesDep) -> list[DocumentInfo]:
     """列出全部文档，按创建时间倒序。"""
     _require_documents_enabled()
     return [DocumentInfo(**d) for d in _doc_store(engines).list_documents()]
+
+
+@router.get("/status", response_model=DocumentLibraryStatus)
+def document_library_status() -> DocumentLibraryStatus:
+    """文档库开关状态——前端 /rag 页据此渲染禁用态，而非逐操作撞 503。
+
+    此端点**不设** ``_require_documents_enabled`` 门禁（否则开关关闭时自身也
+    503，前端无从探测开关状态）。惰性读 ``settings.document_library_enabled``，
+    与五端点门禁同款运行态 env 即时生效语义。
+    """
+    from src.config import settings as app_settings  # noqa: PLC0415
+
+    return DocumentLibraryStatus(enabled=app_settings.document_library_enabled)
 
 
 @router.post("/upload", response_model=DocumentUploadResponse)

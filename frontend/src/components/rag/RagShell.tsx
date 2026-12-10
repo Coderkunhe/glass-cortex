@@ -7,6 +7,7 @@ import {
   RiFileAddLine,
   RiFileTextLine,
   RiLoader4Line,
+  RiLockLine,
   RiQuestionAnswerLine,
   RiSearchLine,
   RiSparkling2Line,
@@ -35,6 +36,11 @@ function clamp(n: number, lo: number, hi: number): number {
  * 与记忆库隔离的独立向量索引，纯文本渲染答案（不做 Markdown 解析）。
  */
 export default function RagShell() {
+  // ── 开关状态（Phase 70 Batch 11：/rag 禁用态 UX）──
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [statusLoading, setStatusLoading] = useState(true);
+  const [statusError, setStatusError] = useState<Error | null>(null);
+
   // ── 文档库状态 ──
   const [documents, setDocuments] = useState<DocumentInfo[] | null>(null);
   const [listLoading, setListLoading] = useState(true);
@@ -78,10 +84,31 @@ export default function RagShell() {
     }
   }, []);
 
+  const loadStatus = useCallback(async () => {
+    setStatusLoading(true);
+    setStatusError(null);
+    try {
+      const status = await api.getDocumentLibraryStatus();
+      setEnabled(status.enabled);
+    } catch (err) {
+      setStatusError(
+        err instanceof Error ? err : new Error("无法获取文档库状态"),
+      );
+    } finally {
+      setStatusLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 对标 ProfileShell 加载模式
+    loadStatus();
+  }, [loadStatus]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 对标 ProfileShell 加载模式
     loadDocuments();
-  }, [loadDocuments]);
+  }, [enabled, loadDocuments]);
 
   const handleUpload = async (file: File) => {
     if (uploading) return;
@@ -165,22 +192,60 @@ export default function RagShell() {
   const totalChunks =
     documents?.reduce((sum, d) => sum + d.chunk_count, 0) ?? 0;
 
+  // ── 页头（开关探测期 / 禁用态 / 正文共用）──
+  const header = (
+    <div className="shrink-0 px-gm-6 pt-gm-6 pb-gm-5 border-b border-border">
+      <div className="flex items-center gap-gm-3 mb-gm-2">
+        <RiBook2Line className="w-6 h-6 text-brand" />
+        <h1 className="text-gm-xl font-bold text-text">文档库</h1>
+      </div>
+      <p className="text-gm-sm text-text-muted mb-gm-4">
+        上传外部文档，让 AI 基于你的资料检索与问答——与记忆库隔离的独立向量索引。
+      </p>
+      <div className="flex flex-wrap gap-gm-4">
+        <StatBadge variant="hero" label="篇文档" value={documents?.length ?? 0} />
+        <StatBadge variant="hero" label="个片段" value={totalChunks} />
+      </div>
+    </div>
+  );
+
+  // ── 开关探测中 / 探测失败 / 禁用态：仅渲染页头 + 对应状态，隐藏操作控件 ──
+  if (statusLoading || statusError || enabled === false) {
+    return (
+      <div className="flex flex-col h-full overflow-y-auto">
+        {header}
+        {statusLoading ? (
+          <div className="flex-1 flex flex-col items-center justify-center gap-gm-2 py-gm-12">
+            <RiLoader4Line className="w-6 h-6 animate-spin text-text-muted" />
+            <p className="text-gm-xs text-text-muted">加载中…</p>
+          </div>
+        ) : statusError ? (
+          <div className="flex-1 flex items-center justify-center px-gm-6 py-gm-12">
+            <ErrorDisplay
+              variant="card"
+              error={statusError}
+              onRetry={loadStatus}
+            />
+          </div>
+        ) : (
+          <div className="flex-1 flex flex-col items-center justify-center text-center gap-gm-3 px-gm-6 py-gm-12">
+            <RiLockLine className="w-12 h-12 text-text-muted/40" />
+            <h2 className="text-gm-base font-semibold text-text">
+              文档库功能未启用
+            </h2>
+            <p className="max-w-md text-gm-sm text-text-muted">
+              当前后端 DOCUMENTS__ENABLED=0，文档库不可用。请在 .env 中设置
+              DOCUMENTS__ENABLED=1 并重启后端后刷新本页。
+            </p>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col h-full overflow-y-auto">
-      {/* ── 页头 ── */}
-      <div className="shrink-0 px-gm-6 pt-gm-6 pb-gm-5 border-b border-border">
-        <div className="flex items-center gap-gm-3 mb-gm-2">
-          <RiBook2Line className="w-6 h-6 text-brand" />
-          <h1 className="text-gm-xl font-bold text-text">文档库</h1>
-        </div>
-        <p className="text-gm-sm text-text-muted mb-gm-4">
-          上传外部文档，让 AI 基于你的资料检索与问答——与记忆库隔离的独立向量索引。
-        </p>
-        <div className="flex flex-wrap gap-gm-4">
-          <StatBadge variant="hero" label="篇文档" value={documents?.length ?? 0} />
-          <StatBadge variant="hero" label="个片段" value={totalChunks} />
-        </div>
-      </div>
+      {header}
 
       {/* ── 上传错误横幅 ── */}
       {uploadError && (

@@ -130,4 +130,5 @@ export type {
   DocumentSearchResponse,
   DocumentAskRequest,
   DocumentAskResponse,
+  DocumentLibraryStatus,
 } from "./types-rag";

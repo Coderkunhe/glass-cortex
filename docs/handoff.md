@@ -1,6 +1,6 @@
 # 交接断点板（Handoff Board）
 
-> 最后更新: 2026-12-10 (Phase 70 Batch 10 后)
+> 最后更新: 2026-12-11 (Phase 70 Batch 11 后)
 > **规则**：每批 commit 前更新本文件「当前断点」段。新会话首条读本文件即知断点，**无需再记接头暗号**。
 > 快速查看：`make handoff` 打印当前断点段。`make check-docs` 基线会自动浮出 `🔖 当前断点` 行（SessionStart hook 每次重启都跑 → 重启即见，无需记暗号），并在断点板落后于需求日志时告警。
 
@@ -8,17 +8,19 @@
 
 ## 🔖 当前断点（下一步直接做这个）
 
-**Phase 70 Batch 10 已闭环 ✅** — 文档库总开关 `documents.enabled` 强制到 `/documents` 五个端点（list/upload/search/ask/delete），关闭时统一返回 503（惰性读 `DOCUMENTS__ENABLED`）。make check 1396（+1）· L5 拉通（9→10）复位。
+**Phase 70 Batch 11 已闭环 ✅** — I-160 `/rag` 禁用态 UX：新增 `GET /documents/status` 开关探测端点（不设 503 门禁、惰性读 `DOCUMENTS__ENABLED`）+ 前端 `RagShell` 探测开关渲染禁用态横幅、隐藏上传/检索/问答控件。make check 1397（+1）· vitest 1852（+1）· check-theme 禁用/启用双态 0 errors。
 
-**下一步 Batch 11 候选**（按产品视角优先级）：
-1. **I-160**：`/rag` 禁用态 UX——`DOCUMENTS__ENABLED=0` 时前端探测开关，渲染「功能未启用」横幅 + 隐藏操作控件（B10 强制后操作全 503 报错，缺友好引导）。
-2. 候选 2：grounding 开关 `.env` 文档化补全（Batch 8 已加 `DOCUMENTS__*` 到 `.env.example`，可评估默认值/补测试）。
+**下一步 Batch 12 候选**（按产品视角优先级）：
+1. **候选 2**：grounding 开关 `.env` 文档化补全（Batch 8 已加 `DOCUMENTS__*` 到 `.env.example`，可评估默认值/补测试）。
+2. 残留非阻断告警 `tests/test_document_retriever.py` 3 条骨架测试——可顺手补测边界/空值/异常路径。
 3. RAG grounding 端到端浏览器验证已闭环（`make check-grounding`），后续可作为按需回归工具。
 
 - **注意**：**Phase 关闭需用户显式 sign-off**（AI 不得自主标记「完成总结」）。前端提交先起后端。
+- **L5 拉通**：Batch 11 后累积 1/2，**Batch 12 提交前必须触发下一次拉通**。
 
 ## 📌 上一步完成
 
+- **Phase 70 Batch 11** — I-160 `/rag` 禁用态 UX。`api/routers/documents.py` 加 `GET /documents/status`（`DocumentLibraryStatus`，不设 503 门禁）；`RagShell` 开关探测 + 禁用态横幅 + 隐藏控件（`header` 变量 + 提前返回）。make check 1397（+1）· vitest 1852（+1）· check-theme 双态 0 errors。
 - **Phase 70 Batch 10** — 文档库总开关 `documents.enabled` 端点强制。`documents.py` 加 `_require_documents_enabled()` 惰性读开关（503），五端点 gate；`test_api_documents.py` 加 `enabled` 参数 + 禁用测试。make check 1396（+1）· 含 L5 拉通（9→10）。
 - **Phase 70 Batch 9** — 修复 I-159 文档上传段错误 + E2E 贯通。`document_index.py` magic 校验 + `check_grounding.py` 选择器修复 + `test_document_index.py`（5 单测）。make check 1395（+5）· E2E live 贯通。
 - **Phase 70 Batch 8** — RAG grounding env 接线 + E2E 验证工具 + **发现 I-159**。`config.py` 惰性 env property、`tools/check_grounding.py`、`IntentPill` aria-label、`Makefile check-grounding`、`.env.example`。make check 1390（+6）· vitest 1851 · 含 L5 拉通（Batch 7→8）。
@@ -33,7 +35,7 @@
 ## ⚠️ 下批前必做
 
 - **I-159 已修复** ✅：损坏 `documents.usearch` → `get_document_index` magic 校验 + 删除重建。E2E 跑通验证方式：`DOCUMENTS__ENABLED=1 DOCUMENTS__RAG_GROUNDING_ENABLED=1` 起后端 → `make check-grounding`。
-- **L5 拉通**：Batch 9→10 已拉通复位，本批（Batch 10）后累积 0/2。Batch 12 提交前触发下一次拉通。
+- **L5 拉通**：Batch 9→10 已拉通复位，Batch 11 后累积 1/2。**Batch 12 提交前触发下一次拉通**。
 - **前端提交先起后端**：`check-theme`/`check-coordination`（Playwright）只自启 Next dev(:3000)，**不启后端**。先 `PYTHONPATH=. HF_HUB_OFFLINE=1 ./venv/bin/uvicorn api.main:app --port 8000` 等 `/health` 200，否则 `ERR_CONNECTION_REFUSED` 判 FAIL。
 
 ## 🗺️ 剩余远期（4 项）

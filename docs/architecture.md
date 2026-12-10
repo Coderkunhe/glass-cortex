@@ -1,6 +1,6 @@
 # 架构文档
 
-> 最后更新: 2026-12-10 (Phase 70 Batch 10 — documents.enabled 端点强制 · RAG 支柱 B1-B10)
+> 最后更新: 2026-12-11 (Phase 70 Batch 11 — /rag 禁用态 UX · RAG 支柱 B1-B11)
 
 ## 系统架构图
 
@@ -513,6 +513,7 @@
 | RAG 文档 grounding env 接线 + E2E 验证工具 | ✅ 完成 | 2026-12-10 | `src/config.py` `_env_bool` helper + `document_library_enabled`/`rag_grounding_enabled` 惰性 env property（`DOCUMENTS__ENABLED`/`DOCUMENTS__RAG_GROUNDING_ENABLED`）· `tools/check_grounding.py` ⭐ 按需 E2E 脚本（/rag 上传→检索冒烟→聊天→抽屉断言命中来源）· `make check-grounding` · IntentPill aria-label — Phase 70 Batch 8 |
 | 文档索引损坏文件自愈 | ✅ 完成 | 2026-12-10 | `src/rag/document_index.py` `_is_valid_usearch_index` magic 字节校验 + `get_document_index` 损坏/旧格式 `documents.usearch` 删除重建——修复 I-159 文档上传段错误（usearch `add_many` native SIGSEGV）· `tools/check_grounding.py` 抽屉断言选择器修复 — Phase 70 Batch 9 |
 | 文档库总开关 documents.enabled 端点强制 | ✅ 完成 | 2026-12-10 | `api/routers/documents.py` `_require_documents_enabled()` 惰性读 `DOCUMENTS__ENABLED`，list/upload/search/ask/delete 五端点 gate，关闭时统一返回 503（与 ask 的 404「无匹配」语义区分）— Phase 70 Batch 10 |
+| /rag 禁用态 UX + 开关探测端点 | ✅ 完成 | 2026-12-11 | `GET /documents/status`（`DocumentLibraryStatus`）不设 503 门禁、惰性读开关供前端探测 · `RagShell` 开关探测 + 禁用态横幅（`header` 变量 + 提前返回，隐藏上传/检索/问答控件）— Phase 70 Batch 11 |
 
 ## 架构决策记录
 

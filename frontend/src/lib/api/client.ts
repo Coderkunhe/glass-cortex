@@ -63,6 +63,7 @@ import type {
   DocumentSearchResponse,
   DocumentAskRequest,
   DocumentAskResponse,
+  DocumentLibraryStatus,
 } from "./types";
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -565,6 +566,10 @@ export const api = {
 
   /** 列出全部文档（按创建时间倒序） */
   listDocuments: () => request<DocumentInfo[]>("/documents"),
+
+  /** 文档库功能开关状态——/rag 页据此渲染禁用态（开关关闭时五端点 503）。 */
+  getDocumentLibraryStatus: () =>
+    request<DocumentLibraryStatus>("/documents/status"),
 
   /** 上传一个文档（UTF-8 文本）——multipart/form-data，走 doFetch 的 FormData 分支 */
   uploadDocument: (file: File) => {

@@ -63,3 +63,10 @@ export interface DocumentAskResponse {
   answer: string;
   chunks: DocumentChunk[];
 }
+
+// ── 开关状态 ─────────────────────────────────────────────────────────
+
+/** GET /documents/status 响应——文档库功能开关状态。 */
+export interface DocumentLibraryStatus {
+  enabled: boolean;
+}
