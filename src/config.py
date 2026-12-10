@@ -10,6 +10,7 @@ Settings 100% 嵌套化完成。
 
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -21,6 +22,29 @@ INDEX_FILENAME = "index.usearch"
 DOCUMENTS_INDEX_FILENAME = "documents.usearch"
 LOG_FILENAME = "glasscortex.log"
 DEFAULT_PROFILE = "default"
+
+# 布尔 env 变量解析——真值集合（大小写不敏感），其余一律回退 default。
+_ENV_TRUTHY: frozenset[str] = frozenset({"1", "true", "yes", "on"})
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    """读取布尔型环境变量，未设置或不可解析时回退 ``default``。
+
+    Phase 70 Batch 8：grounding 双开关经此惰性读 env——绕开 import 顺序
+    陷阱（``settings`` 单例在 ``load_dotenv()`` 之前求值，故不适用 import
+    时读 env 的 ``from_env`` 方案，改在 property 请求时惰性读取）。
+
+    Args:
+        name: 环境变量名（如 ``DOCUMENTS__ENABLED``）。
+        default: 未设置或不可解析时的回退值。
+
+    Returns:
+        ``True`` 当变量值命中真值集合，否则 ``default``。
+    """
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in _ENV_TRUTHY
 
 
 class SettingsExtra(TypedDict, total=False):
@@ -771,11 +795,16 @@ class Settings:
     # ── DocumentConfig（Phase 70 RAG 支柱）──
     @property
     def document_library_enabled(self) -> bool:
-        return self.documents.enabled
+        # Phase 70 Batch 8：惰性读 env，使 .env / shell env 均可在运行态激活
+        # （chat.py 请求时访问，绕开 load_dotenv 的 import 顺序陷阱）。
+        return _env_bool("DOCUMENTS__ENABLED", default=self.documents.enabled)
 
     @property
     def rag_grounding_enabled(self) -> bool:
-        return self.documents.rag_grounding_enabled
+        return _env_bool(
+            "DOCUMENTS__RAG_GROUNDING_ENABLED",
+            default=self.documents.rag_grounding_enabled,
+        )
 
     # ── 向后兼容类方法 ──
 

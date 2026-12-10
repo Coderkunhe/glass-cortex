@@ -9,6 +9,7 @@ import pytest
 from src.config import (
     BudgetConfig,
     ConsolidationConfig,
+    DocumentConfig,
     FactExtractionConfig,
     PlanHistoryConfig,
     RecallConfig,
@@ -283,3 +284,44 @@ class TestSettingsPostInitValidation:
         """完整默认 Settings 通过所有 __post_init__ 验证。"""
         s = Settings()  # 不抛异常 = 通过
         assert s.embed_dim == 384  # 抽样确认默认值未被篡改
+
+
+class TestSettingsEnvGrounding:
+    """Phase 70 Batch 8 — grounding 双开关惰性读 env（DOCUMENTS__*）。
+
+    验证 `document_library_enabled` / `rag_grounding_enabled` 两 property
+    经 `_env_bool` 惰性读环境变量，env 未设时回退 dataclass 默认值。
+    """
+
+    def test_grounding_flags_default_off(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """env 未设时两开关均为 False（默认关闭）。"""
+        monkeypatch.delenv("DOCUMENTS__ENABLED", raising=False)
+        monkeypatch.delenv("DOCUMENTS__RAG_GROUNDING_ENABLED", raising=False)
+        assert settings.document_library_enabled is False
+        assert settings.rag_grounding_enabled is False
+
+    def test_documents_enabled_env_true(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """DOCUMENTS__ENABLED=1 → document_library_enabled True。"""
+        monkeypatch.setenv("DOCUMENTS__ENABLED", "1")
+        assert settings.document_library_enabled is True
+
+    def test_rag_grounding_enabled_env_true(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """DOCUMENTS__RAG_GROUNDING_ENABLED=true → rag_grounding_enabled True。"""
+        monkeypatch.setenv("DOCUMENTS__RAG_GROUNDING_ENABLED", "true")
+        assert settings.rag_grounding_enabled is True
+
+    def test_env_false_overrides(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """env=0（非真值集合）→ 保持 False。"""
+        monkeypatch.setenv("DOCUMENTS__ENABLED", "0")
+        assert settings.document_library_enabled is False
+
+    def test_invalid_env_falls_back_to_default(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """不可解析的值回退 dataclass 默认（False）。"""
+        monkeypatch.setenv("DOCUMENTS__ENABLED", "not-a-bool")
+        assert settings.document_library_enabled is False
+
+    def test_env_falls_back_to_dataclass_value(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """env 未设时回退到实例 dataclass 值（非硬编码 False）。"""
+        monkeypatch.delenv("DOCUMENTS__ENABLED", raising=False)
+        s = Settings(documents=DocumentConfig(enabled=True))
+        assert s.document_library_enabled is True

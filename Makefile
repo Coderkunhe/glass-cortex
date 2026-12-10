@@ -1,4 +1,4 @@
-.PHONY: help setup clean check check-repo check-safety check-comments check-docs check-contracts check-theme check-visual check-visual-update contract-snapshot hooks lint lint-fix type test api devctl handoff ship frontend-setup frontend-dev frontend-test frontend-lint frontend-check frontend-build
+.PHONY: help setup clean check check-repo check-safety check-comments check-docs check-contracts check-theme check-visual check-visual-update check-grounding contract-snapshot hooks lint lint-fix type test api devctl handoff ship frontend-setup frontend-dev frontend-test frontend-lint frontend-check frontend-build
 
 # ── 命令列表（默认目标）────────────────────────────────────────
 help:
@@ -9,6 +9,7 @@ help:
 	@echo "  make check-all Python check + 前端 check + 浏览器运行时（全栈统一门禁）"
 	@echo "  make check-theme 浏览器运行时门禁（Playwright console error 扫描）"
 	@echo "  make check-visual  视觉回归测试（截图对比基线）"
+	@echo "  make check-grounding  RAG 文档 grounding 端到端浏览器验证（按需，需真实 LLM + grounding 开关后端）"
 	@echo "  make check-visual-update  更新视觉回归基线"
 	@echo "  make check-shared-modules  共享模块治理 — 消费者统计 + Risk Assessment 覆盖扫描"
 	@echo "  make check-safety  文件行数 + CSS 变更 UI 验证提醒（pre-commit 自动跑）"
@@ -204,6 +205,12 @@ check-coordination:
 check-coordination-json:
 	@PYTHONPATH=. ./venv/bin/python tools/check_coordination.py --json --no-screenshots
 	@echo "✅ check-coordination-json 完成"
+
+check-grounding:
+	@echo "⚠️  按需验证工具——需后端以 grounding 开关启动："
+	@echo "  PYTHONPATH=. HF_HUB_OFFLINE=1 DOCUMENTS__ENABLED=1 DOCUMENTS__RAG_GROUNDING_ENABLED=1 ./venv/bin/uvicorn api.main:app --port 8000"
+	@PYTHONPATH=. ./venv/bin/python tools/check_grounding.py
+	@echo "✅ check-grounding 完成"
 
 check-shared-modules:
 	@echo "=== L2f Shared Module Governance — 消费者统计 + Risk Assessment 覆盖 ==="

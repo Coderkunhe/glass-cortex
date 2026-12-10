@@ -98,6 +98,7 @@ export default function IntentPill({ category, confidence, rationale, complexity
     <Tag
       type={onClick ? "button" : undefined}
       onClick={onClick}
+      aria-label={onClick ? "打开调用档案" : undefined}
       className={`inline-flex items-center rounded-full font-semibold transition-all
         ${colors.bg} ${colors.text} ${colors.border}
         ${large
