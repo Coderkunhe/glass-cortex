@@ -8,14 +8,15 @@
 
 ## 🔖 当前断点（下一步直接做这个）
 
-**继续 Phase 70 Batch 5 — RAG 支柱收尾（范围待用户 sign-off）**
+**继续 Phase 70 Batch 6 — RAG 机制进 chat（接线 + trace）**
 
-- **抓手**：Batch 4 已达成 RAG 支柱端到端闭环（真实文档上传→检索→问答→删除全链路 + ask 无匹配友好提示 + 答案纯文本化）。Batch 5 收尾范围待定，候选：① roadmap/architecture 补 Phase 70 RAG 专属章节（观察 13814 已标记「roadmap 无 RAG 章节」）② 内容管线集成。
-- **规模**：🟡 标准。
-- **注意**：**Phase 关闭需用户显式 sign-off**（AI 不得自主标记「完成总结」）。前端提交先起后端。**Batch 6 提交前须 L5 拉通**（Batch 4 拉通后复位，Batch 5 累积 1/2）。
+- **抓手**：Batch 5 已让 `ChatEngine` 具备文档 grounding 能力（`doc_chunks` 参数 + `## 文档片段` 分节 + token 记账）。Batch 6 接线：`src/config.py` 加 `rag_grounding_enabled` flag + `api/routers/chat.py` 在预算降级后检索文档库并把 `doc_chunks` 传给 generate/generate_stream/generate_and_store + `api_trace["rag_grounding"]` trace（照抄 `degradation` 模式）。
+- **规模**：🟡 标准（config + chat.py + 测试）。
+- **注意**：**Phase 关闭需用户显式 sign-off**（AI 不得自主标记「完成总结」）。前端提交先起后端。**Batch 6 提交前须 L5 拉通**（Batch 4 拉通后复位，Batch 5 累积 1/2 → Batch 6 达 2/2，先 L5 再 commit）。
 
 ## 📌 上一步完成
 
+- **Phase 70 Batch 5** — RAG 机制进 chat（引擎文档 grounding）：`ChatEngine` 5 方法加 `doc_chunks` 参数 + `## 文档片段` 分节 + token 记账。make check 1381 pass（+4）。
 - **Phase 70 Batch 4** — 打磨 + 端到端联调：ask 404 友好提示（`askNoMatch`）+ 答案纯文本化（后端 system prompt）+ 真实文档 E2E 验证。make check 1377 · vitest 1848 · check-theme 7 路由 0 errors。含 L5 拉通（Batch 3→4）。
 - **Phase 70 Batch 3** — 前端 /rag 上手操作面（上传/列表/检索/问答四合一 + FormData 上传管道）。
 - **Phase 70 Batch 2** — RAG 检索 + 端点（DocumentRetriever + document_index + documents router）。

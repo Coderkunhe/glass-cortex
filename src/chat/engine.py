@@ -88,11 +88,32 @@ class ChatEngine:
         """FactExtractor 实例，供可观测性端点读取缓存统计。"""
         return self._fact_extractor
 
+    def _build_doc_section(
+        self,
+        doc_chunks: list[dict[str, object]] | None,
+    ) -> tuple[list[str], int, int]:
+        """将文档片段格式化为 `## 文档片段` 分节，返回 (行列表, 片段数, token 估算)。
+
+        Phase 70 Batch 5：v1 不对文档片段做溢出裁剪（top_k 有界），
+        故 documents_token_before == documents_token_after。
+        """
+        if not doc_chunks:
+            return [], 0, 0
+        lines = ["## 文档片段"]
+        for chunk in doc_chunks:
+            name = chunk.get("document_name", "?")
+            index = chunk.get("chunk_index", "?")
+            content = str(chunk.get("content", ""))
+            lines.append(f"[{name}#{index}] {content}")
+        tokens = estimate_tokens("\n".join(lines))
+        return lines, len(doc_chunks), tokens
+
     def _build_system_prompt(
         self,
         recalled: list[dict[str, object]],
         context_window_size: int = 4096,
         context_overflow_strategy: str = "prioritize",
+        doc_chunks: list[dict[str, object]] | None = None,
     ) -> tuple[str, dict[str, object]]:
         base_header = "你是一个有记忆的 AI 助手。"
         closing = (
@@ -102,6 +123,18 @@ class ChatEngine:
         ep_header = "## 对话记忆"
         fact_header = "## 已知事实"
 
+        doc_lines, doc_count, doc_tokens = self._build_doc_section(doc_chunks)
+        doc_meta: dict[str, object] = {
+            "documents_count": doc_count,
+            "documents_token_before": doc_tokens,
+            "documents_token_after": doc_tokens,
+        }
+        if doc_lines:
+            closing += (
+                "此外，以下是用户上传文档中检索到的相关片段。"
+                "回答时若与问题相关，可基于这些片段作答，并在相关处标注来源 [文档名#片段号]。"
+            )
+
         result = simulate_overflow(
             recalled=recalled,
             strategy=context_overflow_strategy,
@@ -110,7 +143,7 @@ class ChatEngine:
         )
         self._last_overflow = result
 
-        if not recalled:
+        if not recalled and not doc_chunks:
             prompt = (
                 f"{base_header}你正在和一个真实用户对话。"
                 "用自然、友好的方式回复。如果这是首次见面，可以简单打个招呼。"
@@ -127,6 +160,7 @@ class ChatEngine:
                 "dropped_items": result.dropped_items,
                 "usage_pct": result.usage_pct,
                 "memories_token_after": result.memories_token_after,
+                **doc_meta,
             }
 
         lines: list[str] = [base_header, ""]
@@ -147,6 +181,9 @@ class ChatEngine:
             lines.append("")
             for item in kept_summaries:
                 lines.append(str(item["line"]))
+        if doc_lines:
+            lines.append("")
+            lines.extend(doc_lines)
         lines.append("")
         lines.append(closing)
 
@@ -163,6 +200,7 @@ class ChatEngine:
             "dropped_items": result.dropped_items,
             "usage_pct": result.usage_pct,
             "memories_token_after": result.memories_token_after,
+            **doc_meta,
         }
 
     def _build_two_stage_prompt(
@@ -170,6 +208,7 @@ class ChatEngine:
         recalled: list[dict[str, object]],
         context_window_size: int = 4096,
         context_overflow_strategy: str = "prioritize",
+        doc_chunks: list[dict[str, object]] | None = None,
     ) -> tuple[str, dict[str, object], dict[int, dict[str, object]]]:
         """构建两阶段注入的 Stage 1 系统提示——概要 + [ref:N] 自引用标签。
 
@@ -182,6 +221,7 @@ class ChatEngine:
             recalled: 召回条目列表 (RecallEngine.recall() 返回格式)。
             context_window_size: 上下文窗口 token 容量。
             context_overflow_strategy: 溢出策略 ("truncate"|"prioritize"|"summarize")。
+            doc_chunks: 文档库检索片段 (Phase 70 Batch 5)，与 recalled 并列注入。
 
         Returns:
             (system_prompt, context_meta, ref_map) —— ref_map 为
@@ -218,7 +258,19 @@ class ChatEngine:
         ep_header = "## 对话记忆 (概要)"
         fact_header = "## 已知事实 (概要)"
 
-        if not recalled:
+        doc_lines, doc_count, doc_tokens = self._build_doc_section(doc_chunks)
+        doc_meta: dict[str, object] = {
+            "documents_count": doc_count,
+            "documents_token_before": doc_tokens,
+            "documents_token_after": doc_tokens,
+        }
+        if doc_lines:
+            closing += (
+                "此外，以下是用户上传文档中检索到的相关片段。"
+                "回答时若与问题相关，可基于这些片段作答，并在相关处标注来源 [文档名#片段号]。"
+            )
+
+        if not recalled and not doc_chunks:
             prompt = (
                 f"{base_header}你正在和一个真实用户对话。"
                 "用自然、友好的方式回复。如果这是首次见面，可以简单打个招呼。"
@@ -237,6 +289,7 @@ class ChatEngine:
                     "dropped_items": result.dropped_items,
                     "usage_pct": result.usage_pct,
                     "memories_token_after": result.memories_token_after,
+                    **doc_meta,
                 },
                 ref_map,
             )
@@ -261,6 +314,9 @@ class ChatEngine:
             lines.append("")
             for item in kept_summaries:
                 lines.append(str(item["line"]))
+        if doc_lines:
+            lines.append("")
+            lines.extend(doc_lines)
         lines.append("")
         lines.append(closing)
 
@@ -279,6 +335,7 @@ class ChatEngine:
                 "dropped_items": result.dropped_items,
                 "usage_pct": result.usage_pct,
                 "memories_token_after": result.memories_token_after,
+                **doc_meta,
             },
             ref_map,
         )
@@ -321,6 +378,7 @@ class ChatEngine:
         temperature: float | None = None,
         max_tokens: int | None = None,
         two_stage: bool = False,
+        doc_chunks: list[dict[str, object]] | None = None,
     ) -> tuple[str, dict[str, object], dict[str, object]]:
         """生成 LLM 回复，可选两阶段上下文注入以节省 token。
 
@@ -334,18 +392,19 @@ class ChatEngine:
             max_tokens: 最大生成 token 覆盖。
             two_stage: 启用两阶段注入——Stage 1 注入摘要+[ref:N]标签，
                        Stage 2 调用方可用 expand_references() 展开响应中的引用。
+            doc_chunks: 文档库检索片段（Phase 70 Batch 5），与 recalled 并列注入。
 
         Returns:
             (response_text, context_meta, api_trace) —— 同单阶段签名。
         """
         if two_stage:
             system_prompt, context_meta, ref_map = self._build_two_stage_prompt(
-                recalled, context_window_size, context_overflow_strategy
+                recalled, context_window_size, context_overflow_strategy, doc_chunks
             )
             self._last_ref_map = ref_map
         else:
             system_prompt, context_meta = self._build_system_prompt(
-                recalled, context_window_size, context_overflow_strategy
+                recalled, context_window_size, context_overflow_strategy, doc_chunks
             )
             self._last_ref_map = None
         user_tokens = estimate_tokens(user_input)
@@ -357,6 +416,7 @@ class ChatEngine:
             + cast(int, context_meta["memories_token_before"])
             - dropped_token_sum
             + user_tokens
+            + cast(int, context_meta.get("documents_token_after", 0))
         )
         context_meta["system_prompt"] = system_prompt
         t0 = time.time()
@@ -427,6 +487,7 @@ class ChatEngine:
         temperature: float | None = None,
         max_tokens: int | None = None,
         two_stage: bool = False,
+        doc_chunks: list[dict[str, object]] | None = None,
     ) -> Generator[dict[str, object], None, None]:
         """逐 token 流式生成 LLM 回复。
 
@@ -442,12 +503,12 @@ class ChatEngine:
         # ── Stage 1: 构建 system prompt（与同步路径 100% 一致）──
         if two_stage:
             system_prompt, context_meta, ref_map = self._build_two_stage_prompt(
-                recalled, context_window_size, context_overflow_strategy
+                recalled, context_window_size, context_overflow_strategy, doc_chunks
             )
             self._last_ref_map = ref_map
         else:
             system_prompt, context_meta = self._build_system_prompt(
-                recalled, context_window_size, context_overflow_strategy
+                recalled, context_window_size, context_overflow_strategy, doc_chunks
             )
             self._last_ref_map = None
 
@@ -460,6 +521,7 @@ class ChatEngine:
             + cast(int, context_meta["memories_token_before"])
             - dropped_token_sum
             + user_tokens
+            + cast(int, context_meta.get("documents_token_after", 0))
         )
         context_meta["system_prompt"] = system_prompt
 
@@ -640,6 +702,7 @@ class ChatEngine:
         two_stage: bool = False,
         skip_fact_extraction: bool = False,
         session_id: str | None = None,
+        doc_chunks: list[dict[str, object]] | None = None,
     ) -> tuple[str, int, dict[str, object], dict[str, object]]:
         """生成 LLM 回复 + 存储 + 可选事实抽取 + 管线 trace 持久化。
 
@@ -653,6 +716,7 @@ class ChatEngine:
             max_tokens: 最大生成 token 覆盖。
             two_stage: 启用两阶段上下文注入。
             skip_fact_extraction: 跳过事实抽取（Phase 63 降级门控）。
+            doc_chunks: 文档库检索片段（Phase 70 Batch 5），与 recalled 并列注入。
 
         Returns:
             (response_text, episode_id, context_meta, api_trace)。
@@ -668,6 +732,7 @@ class ChatEngine:
             temperature=temperature,
             max_tokens=max_tokens,
             two_stage=two_stage,
+            doc_chunks=doc_chunks,
         )
         self._store.insert_trace(
             session_id=sid,

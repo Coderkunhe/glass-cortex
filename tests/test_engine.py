@@ -72,6 +72,53 @@ class TestBuildSystemPrompt:
         assert meta["memories_before"] == 2
 
 
+class TestDocGrounding:
+    """文档库检索片段作为外部知识注入 system prompt（Phase 70 Batch 5）。"""
+
+    def test_empty_doc_chunks_omits_section(self, engine: ChatEngine) -> None:
+        prompt, meta = engine._build_system_prompt([], doc_chunks=None)
+        assert "文档片段" not in prompt
+        assert meta["documents_count"] == 0
+
+    def test_doc_chunks_adds_section(self, engine: ChatEngine) -> None:
+        recalled = [{"content": "用户喜欢布偶猫", "initial_strength": 0.95}]
+        doc_chunks = [
+            {"document_name": "notes.txt", "chunk_index": 0, "content": "hello world"},
+            {"document_name": "notes.txt", "chunk_index": 1, "content": "goodbye moon"},
+        ]
+        prompt, meta = engine._build_system_prompt(recalled, doc_chunks=doc_chunks)
+        assert "## 文档片段" in prompt
+        assert "hello world" in prompt
+        assert "goodbye moon" in prompt
+        assert "[notes.txt#0]" in prompt
+        assert "[notes.txt#1]" in prompt
+        assert meta["documents_count"] == 2
+        assert cast(int, meta["documents_token_before"]) > 0
+        assert cast(int, meta["documents_token_after"]) > 0
+
+    def test_doc_chunks_without_memories_not_empty(self, engine: ChatEngine) -> None:
+        doc_chunks = [
+            {"document_name": "a.txt", "chunk_index": 0, "content": "only doc"},
+        ]
+        prompt, meta = engine._build_system_prompt([], doc_chunks=doc_chunks)
+        assert "## 文档片段" in prompt
+        assert "only doc" in prompt
+        assert "首次见面" not in prompt
+        assert meta["documents_count"] == 1
+
+    def test_two_stage_doc_chunks(self, engine: ChatEngine) -> None:
+        recalled = [{"content": "用户提到过敏", "initial_strength": 0.60}]
+        doc_chunks = [
+            {"document_name": "spec.md", "chunk_index": 2, "content": "RAG 检索"},
+        ]
+        prompt, meta, ref_map = engine._build_two_stage_prompt(recalled, doc_chunks=doc_chunks)
+        assert "## 文档片段" in prompt
+        assert "RAG 检索" in prompt
+        assert "[spec.md#2]" in prompt
+        assert meta["documents_count"] == 1
+        assert ref_map  # 两阶段 ref_map 仍正常产出
+
+
 class TestClientWithoutApiKey:
     def test_raises_without_key(self, engine: ChatEngine) -> None:
         with patch.dict(os.environ, {}, clear=True):
