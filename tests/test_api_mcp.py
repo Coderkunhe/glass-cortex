@@ -1,0 +1,123 @@
+"""MCP 工具调用端点测试（Phase 71 后端 MCP 演示 server）。"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager
+from typing import Any
+from unittest.mock import MagicMock, patch
+
+from fastapi.testclient import TestClient
+
+from tests.helpers import build_mock_engines, make_client
+
+
+@contextmanager
+def _mcp_client(
+    recall: Any | None = None,
+    retriever: Any | None = None,
+    *,
+    document_enabled: bool = True,
+) -> Iterator[TestClient]:
+    """构造 MCP 端点测试 client——按需注入 mock recall/retriever。
+
+    document_search 路径会真实构造 ``DocumentStore`` / ``get_document_index``，
+    故一律 patch 掉以避免触碰真实文件系统与 usearch 索引。
+    """
+    engines = build_mock_engines(recall=recall)
+    with ExitStack() as stack:
+        client = stack.enter_context(
+            make_client(engines=engines, document_library_enabled=document_enabled)
+        )
+        stack.enter_context(patch("api.routers.mcp.DocumentStore"))
+        stack.enter_context(patch("api.routers.mcp.get_document_index"))
+        if retriever is not None:
+            stack.enter_context(patch("api.routers.mcp.DocumentRetriever", return_value=retriever))
+        yield client
+
+
+def test_list_tools_returns_two_tools() -> None:
+    """GET /mcp/tools 返回 memory_search + document_search 两个工具条目。"""
+    with _mcp_client() as client:
+        resp = client.get("/mcp/tools")
+        assert resp.status_code == 200
+        tools = resp.json()
+        assert [t["name"] for t in tools] == ["memory_search", "document_search"]
+        for tool in tools:
+            assert tool["description"]
+            assert tool["inputSchema"]["type"] == "object"
+            assert "query" in tool["inputSchema"]["required"]
+
+
+def test_call_memory_search_routes_to_recall() -> None:
+    """POST /mcp/call memory_search 路由到 recall.recall()。"""
+    recall = MagicMock()
+    recall.recall.return_value = [{"_row_type": "fact", "content": "用户喜欢咖啡", "id": 1}]
+
+    with _mcp_client(recall=recall) as client:
+        resp = client.post(
+            "/mcp/call",
+            json={"tool_name": "memory_search", "arguments": {"query": "咖啡", "top_k": 3}},
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["tool_name"] == "memory_search"
+        assert data["count"] == 1
+        assert data["result"][0]["content"] == "用户喜欢咖啡"
+        recall.recall.assert_called_once_with(query="咖啡", top_k=3, threshold=0.1, strengthen=True)
+
+
+def test_call_document_search_routes_to_retriever() -> None:
+    """POST /mcp/call document_search 路由到 DocumentRetriever.search()。"""
+    fake_retriever = MagicMock()
+    fake_retriever.search.return_value = [
+        {
+            "document_id": 1,
+            "document_name": "a.txt",
+            "chunk_index": 0,
+            "content": "hello world",
+            "similarity": 0.9,
+            "token_count": 2,
+        }
+    ]
+
+    with _mcp_client(retriever=fake_retriever) as client:
+        resp = client.post(
+            "/mcp/call",
+            json={
+                "tool_name": "document_search",
+                "arguments": {"query": "hello", "top_k": 5, "threshold": 0.0},
+            },
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["tool_name"] == "document_search"
+        assert data["count"] == 1
+        assert data["result"][0]["content"] == "hello world"
+        fake_retriever.search.assert_called_once_with(query="hello", top_k=5, threshold=0.0)
+
+
+def test_call_unknown_tool_returns_404() -> None:
+    """POST /mcp/call 未知工具名返回 404。"""
+    with _mcp_client() as client:
+        resp = client.post("/mcp/call", json={"tool_name": "no_such_tool", "arguments": {}})
+        assert resp.status_code == 404
+
+
+def test_call_memory_search_missing_query_returns_422() -> None:
+    """memory_search 缺少必填 query 参数返回 422。"""
+    with _mcp_client() as client:
+        resp = client.post(
+            "/mcp/call", json={"tool_name": "memory_search", "arguments": {"top_k": 3}}
+        )
+        assert resp.status_code == 422
+
+
+def test_call_document_search_disabled_returns_503() -> None:
+    """文档库总开关关闭时 document_search 返回 503（对齐 documents 路由门禁）。"""
+    with _mcp_client(document_enabled=False) as client:
+        resp = client.post(
+            "/mcp/call",
+            json={"tool_name": "document_search", "arguments": {"query": "hello"}},
+        )
+        assert resp.status_code == 503

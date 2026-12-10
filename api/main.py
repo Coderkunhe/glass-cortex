@@ -27,6 +27,7 @@ from api.routers import (
     health,
     lab,
     logs,
+    mcp,
     memory,
     metrics,
     planner,
@@ -218,6 +219,7 @@ app.include_router(metrics.router)
 app.include_router(traces.router)
 app.include_router(context.router)
 app.include_router(documents.router)
+app.include_router(mcp.router)
 app.include_router(planner.router)
 app.include_router(session.router)
 app.include_router(logs.router)

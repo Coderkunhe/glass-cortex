@@ -1216,3 +1216,39 @@ class DocumentAskResponse(BaseModel):
     query: str
     answer: str
     chunks: list[DocumentChunk]
+
+
+# ── MCP 工具调用（Phase 71）──────────────────────────────────────────
+
+
+class McpToolInfo(BaseModel):
+    """MCP 工具注册表条目——工具名 + 描述 + JSON Schema 参数定义。
+
+    字段名对齐 MCP 协议：``inputSchema`` 为协议标准字段（camelCase），
+    Python 侧用 ``input_schema`` 别名，序列化时以 ``inputSchema`` 输出。
+    """
+
+    name: str
+    description: str
+    input_schema: dict[str, Any] = Field(alias="inputSchema")
+
+    model_config = {"populate_by_name": True}
+
+
+class McpToolCallRequest(BaseModel):
+    """POST /mcp/call 请求体——指定要调用的工具 + 参数。"""
+
+    tool_name: str = Field(
+        ..., min_length=1, description="工具名（memory_search / document_search）"
+    )
+    arguments: dict[str, Any] = Field(
+        default_factory=dict, description="工具参数（按工具 inputSchema 定义）"
+    )
+
+
+class McpToolCallResponse(BaseModel):
+    """POST /mcp/call 响应——工具调用结果（工具名 + 命中数 + 原始结果列表）。"""
+
+    tool_name: str
+    count: int
+    result: list[dict[str, Any]]
