@@ -12,7 +12,7 @@ import {
   RiSparkling2Line,
   RiUploadLine,
 } from "@remixicon/react";
-import { api } from "@/lib/api/client";
+import { api, ApiClientError } from "@/lib/api/client";
 import type {
   DocumentAskResponse,
   DocumentChunk,
@@ -59,6 +59,7 @@ export default function RagShell() {
   const [askResult, setAskResult] = useState<DocumentAskResponse | null>(null);
   const [asking, setAsking] = useState(false);
   const [askError, setAskError] = useState<Error | null>(null);
+  const [askNoMatch, setAskNoMatch] = useState(false);
 
   // ── 删除状态 ──
   const [deletingId, setDeletingId] = useState<number | null>(null);
@@ -140,6 +141,7 @@ export default function RagShell() {
     if (!query || asking) return;
     setAsking(true);
     setAskError(null);
+    setAskNoMatch(false);
     try {
       setAskResult(
         await api.askDocuments({
@@ -148,7 +150,13 @@ export default function RagShell() {
         }),
       );
     } catch (err) {
-      setAskError(err instanceof Error ? err : new Error("问答失败，请稍后重试"));
+      // 404 = 文档库中没有相关片段（非错误，而是用户问了文档未覆盖的问题）
+      if (err instanceof ApiClientError && err.status === 404) {
+        setAskResult(null);
+        setAskNoMatch(true);
+      } else {
+        setAskError(err instanceof Error ? err : new Error("问答失败，请稍后重试"));
+      }
     } finally {
       setAsking(false);
     }
@@ -395,6 +403,12 @@ export default function RagShell() {
                 />
               </label>
             </div>
+
+            {askNoMatch && (
+              <p className="mt-gm-3 text-gm-xs text-text-muted">
+                文档库中没有相关片段——先上传文档，或换个问题试试。
+              </p>
+            )}
 
             {askError && (
               <div className="mt-gm-3">

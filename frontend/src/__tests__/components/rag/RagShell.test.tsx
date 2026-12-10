@@ -89,6 +89,31 @@ describe("RagShell", () => {
     expect(await screen.findByText("这是回答")).toBeInTheDocument();
   });
 
+  it("shows a friendly no-match message when ask returns 404", async () => {
+    mockFetch.mockResolvedValueOnce(jsonRes([])); // initial list
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 404,
+      json: () =>
+        Promise.resolve({
+          error: "http_error",
+          detail: "文档库中没有相关片段",
+          error_code: "HTTP_ERROR",
+        }),
+    });
+    render(<RagShell />);
+    await screen.findByText("暂无文档");
+
+    fireEvent.change(screen.getByLabelText("问答问题"), {
+      target: { value: "unrelated question" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /提问/ }));
+
+    expect(
+      await screen.findByText(/文档库中没有相关片段/),
+    ).toBeInTheDocument();
+  });
+
   it("deletes a document and reloads the list", async () => {
     mockFetch.mockResolvedValueOnce(jsonRes([buildDoc()]));
     mockFetch.mockResolvedValueOnce(jsonRes(buildDoc())); // DELETE response

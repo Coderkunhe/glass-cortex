@@ -108,6 +108,7 @@ def ask_documents(
     system_prompt = (
         "你是文档问答助手。只基于用户提供的文档片段回答问题，"
         "并在引用处标注来源 [文档名#片段号]。片段不足以回答时明说不知道。"
+        "用简洁的纯文本回答，不要使用 Markdown 格式（如 ** 加粗、# 标题、列表符号）。"
     )
     user_prompt = f"文档片段：\n{context}\n\n用户问题：{body.query}"
 

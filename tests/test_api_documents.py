@@ -118,3 +118,20 @@ def test_ask_generates_cited_answer(tmp_path: Path) -> None:
         data = resp.json()
         assert data["answer"] == "答案是 X [a.txt#0]"
         assert data["chunks"][0]["content"] == "hello world"
+
+
+def test_ask_system_prompt_instructs_plain_text(tmp_path: Path) -> None:
+    """问答端点的 system prompt 要求纯文本输出（前端纯文本渲染，避免 Markdown 星号泄漏）。"""
+    fake_response = MagicMock()
+    fake_response.choices = [MagicMock(message=MagicMock(content="答案 [a.txt#0]"))]
+    chat = MagicMock()
+    chat.client.chat.completions.create.return_value = fake_response
+
+    with _doc_client(tmp_path, chat=chat) as client:
+        client.post("/documents/upload", files={"file": ("a.txt", "hello world", "text/plain")})
+        client.post("/documents/ask", json={"query": "hello", "top_k": 3})
+
+        create = chat.client.chat.completions.create
+        system_prompt = create.call_args.kwargs["messages"][0]["content"]
+        assert "纯文本" in system_prompt
+        assert "不要使用 Markdown" in system_prompt
