@@ -38,9 +38,27 @@ def _doc_store(engines: Any) -> DocumentStore:
     return DocumentStore(store)
 
 
+def _require_documents_enabled() -> None:
+    """文档库总开关关闭时拒绝访问——返回 503（功能未启用）。
+
+    ``document_library_enabled`` 为惰性 property（读 ``DOCUMENTS__ENABLED`` env），
+    故此处请求时惰性 import，使 .env / shell env 的运行态变更即时生效
+    （对齐 chat.py grounding 门控的同款惰性读模式）。总开关关闭时，
+    list/upload/search/ask/delete 五个端点一律不可用。
+    """
+    from src.config import settings as app_settings  # noqa: PLC0415
+
+    if not app_settings.document_library_enabled:
+        raise HTTPException(
+            status_code=503,
+            detail="文档库功能未启用（DOCUMENTS__ENABLED=0）",
+        )
+
+
 @router.get("", response_model=list[DocumentInfo])
 def list_documents(engines: Any = EnginesDep) -> list[DocumentInfo]:
     """列出全部文档，按创建时间倒序。"""
+    _require_documents_enabled()
     return [DocumentInfo(**d) for d in _doc_store(engines).list_documents()]
 
 
@@ -50,6 +68,7 @@ async def upload_document(
     engines: Any = EnginesDep,
 ) -> DocumentUploadResponse:
     """上传一个文档（UTF-8 文本），切块 + 向量化 + 入库。"""
+    _require_documents_enabled()
     raw = await file.read()
     try:
         content = raw.decode("utf-8")
@@ -77,6 +96,7 @@ def search_documents(
     engines: Any = EnginesDep,
 ) -> DocumentSearchResponse:
     """检索文档切块，返回带相似度的命中列表。"""
+    _require_documents_enabled()
     docs = _doc_store(engines)
     retriever = DocumentRetriever(docs, get_document_index())
     chunks = retriever.search(body.query, top_k=body.top_k, threshold=body.threshold)
@@ -93,6 +113,7 @@ def ask_documents(
     engines: Any = EnginesDep,
 ) -> DocumentAskResponse:
     """检索 + 增强生成——基于文档片段回答问题，引用来源。"""
+    _require_documents_enabled()
     docs = _doc_store(engines)
     retriever = DocumentRetriever(docs, get_document_index())
     chunks = retriever.search(
@@ -136,6 +157,7 @@ def delete_document(
     engines: Any = EnginesDep,
 ) -> DocumentInfo:
     """删除文档 + 级联删 chunk，并从向量索引移除。"""
+    _require_documents_enabled()
     docs = _doc_store(engines)
     doc = docs.get_document(document_id)
     if doc is None:

@@ -1,6 +1,6 @@
 # 交接断点板（Handoff Board）
 
-> 最后更新: 2026-12-10 (Phase 70 Batch 9 后)
+> 最后更新: 2026-12-10 (Phase 70 Batch 10 后)
 > **规则**：每批 commit 前更新本文件「当前断点」段。新会话首条读本文件即知断点，**无需再记接头暗号**。
 > 快速查看：`make handoff` 打印当前断点段。`make check-docs` 基线会自动浮出 `🔖 当前断点` 行（SessionStart hook 每次重启都跑 → 重启即见，无需记暗号），并在断点板落后于需求日志时告警。
 
@@ -8,10 +8,10 @@
 
 ## 🔖 当前断点（下一步直接做这个）
 
-**Phase 70 Batch 9 已闭环 ✅** — 修复 I-159 文档上传段错误 + E2E 贯通。根因：残留的 `documents.usearch` 旧格式/损坏文件（无 "usearch" magic）。修复：`get_document_index` 加 magic 校验 + 损坏文件删除重建。make check 1395（+5）· **`make check-grounding` live E2E 贯通 ✅**（上传→检索命中 sim 0.438→真实 LLM 答案→抽屉展示命中来源）。**I-159 已关闭，P0 清零。**
+**Phase 70 Batch 10 已闭环 ✅** — 文档库总开关 `documents.enabled` 强制到 `/documents` 五个端点（list/upload/search/ask/delete），关闭时统一返回 503（惰性读 `DOCUMENTS__ENABLED`）。make check 1396（+1）· L5 拉通（9→10）复位。
 
-**下一步 Batch 10 候选**（按产品视角优先级）：
-1. 原 Batch 8 候选 1：`documents.enabled` 在 `/documents` 端点强制（当前仅 grounding 门控引用，端点本身不拦——文档库总开关关闭时端点仍可用）。
+**下一步 Batch 11 候选**（按产品视角优先级）：
+1. **I-160**：`/rag` 禁用态 UX——`DOCUMENTS__ENABLED=0` 时前端探测开关，渲染「功能未启用」横幅 + 隐藏操作控件（B10 强制后操作全 503 报错，缺友好引导）。
 2. 候选 2：grounding 开关 `.env` 文档化补全（Batch 8 已加 `DOCUMENTS__*` 到 `.env.example`，可评估默认值/补测试）。
 3. RAG grounding 端到端浏览器验证已闭环（`make check-grounding`），后续可作为按需回归工具。
 
@@ -19,6 +19,7 @@
 
 ## 📌 上一步完成
 
+- **Phase 70 Batch 10** — 文档库总开关 `documents.enabled` 端点强制。`documents.py` 加 `_require_documents_enabled()` 惰性读开关（503），五端点 gate；`test_api_documents.py` 加 `enabled` 参数 + 禁用测试。make check 1396（+1）· 含 L5 拉通（9→10）。
 - **Phase 70 Batch 9** — 修复 I-159 文档上传段错误 + E2E 贯通。`document_index.py` magic 校验 + `check_grounding.py` 选择器修复 + `test_document_index.py`（5 单测）。make check 1395（+5）· E2E live 贯通。
 - **Phase 70 Batch 8** — RAG grounding env 接线 + E2E 验证工具 + **发现 I-159**。`config.py` 惰性 env property、`tools/check_grounding.py`、`IntentPill` aria-label、`Makefile check-grounding`、`.env.example`。make check 1390（+6）· vitest 1851 · 含 L5 拉通（Batch 7→8）。
 - **Phase 70 Batch 7** — 前端可见文档 grounding：ProcessDrawer 深度抽屉 R14「文档 grounding」分节 + 3 单测。tsc 0 · eslint 0 · vitest 32 pass · check-theme 7 路由 0 errors。
@@ -32,7 +33,7 @@
 ## ⚠️ 下批前必做
 
 - **I-159 已修复** ✅：损坏 `documents.usearch` → `get_document_index` magic 校验 + 删除重建。E2E 跑通验证方式：`DOCUMENTS__ENABLED=1 DOCUMENTS__RAG_GROUNDING_ENABLED=1` 起后端 → `make check-grounding`。
-- **L5 拉通**：Batch 7→8 已拉通复位，本批（Batch 9）累积 1/2。Batch 10 提交前须再做 L5。
+- **L5 拉通**：Batch 9→10 已拉通复位，本批（Batch 10）后累积 0/2。Batch 12 提交前触发下一次拉通。
 - **前端提交先起后端**：`check-theme`/`check-coordination`（Playwright）只自启 Next dev(:3000)，**不启后端**。先 `PYTHONPATH=. HF_HUB_OFFLINE=1 ./venv/bin/uvicorn api.main:app --port 8000` 等 `/health` 200，否则 `ERR_CONNECTION_REFUSED` 判 FAIL。
 
 ## 🗺️ 剩余远期（4 项）

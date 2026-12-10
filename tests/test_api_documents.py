@@ -26,8 +26,14 @@ def _engines(tmp_path: Path) -> EngineBundle:
 
 
 @contextmanager
-def _doc_client(tmp_path: Path, chat: Any | None = None) -> Iterator[TestClient]:
-    """构造文档端点测试 client，mock 独立索引 + 索引器/检索器 embed。"""
+def _doc_client(
+    tmp_path: Path, chat: Any | None = None, *, enabled: bool = True
+) -> Iterator[TestClient]:
+    """构造文档端点测试 client，mock 独立索引 + 索引器/检索器 embed。
+
+    ``enabled`` 控制 ``document_library_enabled`` 总开关——默认 True 让现有
+    正路径测试通过；关闭时用于验证五端点 503 拒绝。
+    """
     base = _engines(tmp_path)
     engines = (
         EngineBundle(base[0], base[1], base[2], base[3], chat, base[5], base[6])
@@ -36,7 +42,7 @@ def _doc_client(tmp_path: Path, chat: Any | None = None) -> Iterator[TestClient]
     )
     doc_index = IndexManager(dimension=4)
     with ExitStack() as stack:
-        client = stack.enter_context(make_client(engines=engines))
+        client = stack.enter_context(make_client(engines=engines, document_library_enabled=enabled))
         stack.enter_context(
             patch("api.routers.documents.get_document_index", return_value=doc_index)
         )
@@ -83,6 +89,25 @@ def test_upload_rejects_non_utf8(tmp_path: Path) -> None:
             "/documents/upload", files={"file": ("bad.txt", b"\xff\xfe\x00", "text/plain")}
         )
         assert resp.status_code == 400
+
+
+def test_disabled_endpoints_refuse_with_503(tmp_path: Path) -> None:
+    """文档库总开关关闭时，五个端点一律返回 503（功能未启用）。
+
+    用 503 而非 404——ask 端点的 404 已表示「无匹配片段」，二者语义不可混淆。
+    """
+    with _doc_client(tmp_path, enabled=False) as client:
+        assert client.get("/documents").status_code == 503
+        assert (
+            client.post(
+                "/documents/upload",
+                files={"file": ("a.txt", "hello world", "text/plain")},
+            ).status_code
+            == 503
+        )
+        assert client.post("/documents/search", json={"query": "hello"}).status_code == 503
+        assert client.post("/documents/ask", json={"query": "hello"}).status_code == 503
+        assert client.delete("/documents/1").status_code == 503
 
 
 def test_delete_missing_returns_404(tmp_path: Path) -> None:
