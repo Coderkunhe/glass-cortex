@@ -1,6 +1,6 @@
 # 研究策略：上下文工程与记忆工程
 
-> 最后更新：2026-07-15（Phase 66 B119 + B120 — 移动端 Drawer sidebar slot 线程 + QuestionList 精简）
+> 最后更新：2026-12-10（Phase 70 Batch 10 — RAG 检索增强支柱纳入研究全景）
 
 本项目是一个 **AI 上下文工程与记忆工程的研究平台**。目标是让研究者和实践者通过可运行的代码、可对比的实验、可追溯的文档，深入理解四个核心命题：
 
@@ -241,11 +241,28 @@
 
 ---
 
+## 五、RAG 检索增强（Phase 70 由远期能力转交付）
+
+外部文档库检索增强——用户上传文档 → 切块向量化 → 检索 → 增强生成。与记忆库隔离的独立 usearch 索引，作为外部知识对内部记忆的 **additive** 补充（非覆盖）。
+
+### Phase 5.1 — 文档库地基 + 上手操作面 ✅ 已交付 (Phase 70 B1-B4)
+- `DocumentStore`/`DocumentIndexer`/`DocumentRetriever` + `/documents` 五端点（list/upload/search/ask/delete）
+- 前端 `/rag` 四合一上手操作面（上传/列表/检索/问答）
+
+### Phase 5.2 — grounding 接线进 chat ✅ 已交付 (Phase 70 B5-B8)
+- `ChatEngine` `doc_chunks` 注入 `## 文档片段` 分节 · `/chat` 预算降级后检索文档库 · ProcessDrawer「文档 grounding」抽屉可视化 · env 惰性接线（`DOCUMENTS__ENABLED`/`DOCUMENTS__RAG_GROUNDING_ENABLED`）
+
+### Phase 5.3 — 韧性 + 总开关强制 ✅ 已交付 (Phase 70 B9-B10)
+- I-159 文档索引损坏自愈（magic 校验）· `documents.enabled` 总开关强制到五端点（关闭时 503）
+
+**远期**：MCP 工具调用（尚未启动）
+
 ## 执行路径
 
 每个 Sprint 产出：代码 + 测试 + 评估数据 + 研究笔记（`docs/research-notes/`）。
 
 > **2026-07-01 里程碑**：95 问内容答案全部交付（Phase 42-52，Ch1-Ch8 全覆盖）。四支柱 15/15 子阶段全量闭环 🎉🎉🎉。Phase 53-65 全部完成。无遗留项。
+> **2026-12-10 里程碑**：RAG 检索增强支柱由远期转交付——Phase 70 B1-B10 落地文档库地基 + grounding 接线 + 韧性自愈 + 总开关强制。
 
 ```
 四支柱交付总览:
