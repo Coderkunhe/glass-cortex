@@ -8,17 +8,18 @@
 
 ## 🔖 当前断点（下一步直接做这个）
 
-**Phase 70 Batch 6 已闭环 ✅** — RAG 文档 grounding 接线到 `/chat`（`rag_grounding_enabled` flag + 预算降级后检索文档库 + `doc_chunks` 注入 + `api_trace["rag_grounding"]` 照抄 degradation 模式）。make check 1384 pass（+3）。
+**Phase 70 Batch 7 已闭环 ✅** — 前端可见文档 grounding：ProcessDrawer 深度抽屉新增 R14「文档 grounding」分节（`getExtra(trace, "rag_grounding")`），镜像「降级追踪」模式。tsc 0 · eslint 0 · vitest 32 pass（+3）· check-theme 7 路由 0 errors。
 
-**下一步 Batch 7 方向待用户 sign-off**（候选，按产品视角优先级）：
-1. **前端可见 grounding**：ProcessDrawer / 上下文 Lab 展示 `api_trace["rag_grounding"]`（让用户看到文档库参与了答案生成）——用户可感知，优先。
-2. `documents.enabled` 在 `/documents` 端点强制（当前仅 grounding 门控引用，端点本身不拦）。
-3. grounding 开关 `.env` 文档化 / 默认值评估。
+**下一步 Batch 8 方向待用户 sign-off**（候选，按产品视角优先级）：
+1. `documents.enabled` 在 `/documents` 端点强制（当前仅 grounding 门控引用，端点本身不拦）。
+2. grounding 开关 `.env` 文档化 / 默认值评估。
+3. RAG grounding 端到端浏览器验证（真实文档上传 → 提问 → 抽屉看命中来源）。
 
-- **注意**：**Phase 关闭需用户显式 sign-off**（AI 不得自主标记「完成总结」）。前端提交先起后端。**Batch 6 已含 L5 拉通并复位**（Batch 5→6），Batch 7 起重新计数。
+- **注意**：**Phase 关闭需用户显式 sign-off**（AI 不得自主标记「完成总结」）。前端提交先起后端。**Batch 8 提交前须 L5 拉通**（Batch 7 累积 1/2 → Batch 8 达 2/2，先 L5 再 commit）。
 
 ## 📌 上一步完成
 
+- **Phase 70 Batch 7** — 前端可见文档 grounding：ProcessDrawer 深度抽屉 R14「文档 grounding」分节 + 3 单测。tsc 0 · eslint 0 · vitest 32 pass · check-theme 7 路由 0 errors。
 - **Phase 70 Batch 6** — RAG 文档 grounding 接线：`config.py` 加 `rag_grounding_enabled` flag + `chat.py` 检索文档库注入 `doc_chunks` + `api_trace["rag_grounding"]`。含 L5 拉通（Batch 5→6）。make check 1384 pass（+3）。
 - **Phase 70 Batch 5** — RAG 机制进 chat（引擎文档 grounding）：`ChatEngine` 5 方法加 `doc_chunks` 参数 + `## 文档片段` 分节 + token 记账。make check 1381 pass（+4）。
 - **Phase 70 Batch 4** — 打磨 + 端到端联调：ask 404 友好提示（`askNoMatch`）+ 答案纯文本化（后端 system prompt）+ 真实文档 E2E 验证。make check 1377 · vitest 1848 · check-theme 7 路由 0 errors。含 L5 拉通（Batch 3→4）。

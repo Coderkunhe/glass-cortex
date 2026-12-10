@@ -351,6 +351,13 @@ export default function ProcessDrawer() {
         estimated_recall_tokens: number; degradation_level: string; degradation_reason: string }
     | null;
 
+  // R14: rag_grounding — RAG 文档 grounding trace (Phase 70 Batch 6)
+  const ragGrounding = getExtra(trace, "rag_grounding") as
+    | { enabled: boolean; retrieved: number; top_k: number; threshold: number;
+        sources?: { document_name: string; chunk_index: number; similarity: number }[];
+        error?: string }
+    | null;
+
   const totalTokens = trace.prompt_tokens + trace.completion_tokens;
 
   // Generate Python request code from trace
@@ -461,6 +468,35 @@ export default function ProcessDrawer() {
               )}
               <p className="text-gm-xs text-text-muted mt-gm-2">
                 上下文预算不足时，系统自动降级——缩减召回数量或跳过事实抽取，确保核心对话质量不受影响。
+              </p>
+            </CollapsibleSection>
+          )}
+
+          {/* R14: 文档 grounding — RAG document grounding (Phase 70 Batch 6) */}
+          {ragGrounding && (
+            <CollapsibleSection className="mx-gm-4 mb-gm-3" icon={<RiFileListLine className="w-4 h-4" />} title="文档 grounding" variant="card" animated>
+              <KVRow label="检索片段数" value={String(ragGrounding.retrieved)} />
+              <KVRow label="Top-K" value={String(ragGrounding.top_k)} />
+              <KVRow label="相似度阈值" value={String(ragGrounding.threshold)} />
+              {ragGrounding.error && (
+                <KVRow label="检索错误" value={ragGrounding.error} />
+              )}
+              {ragGrounding.sources && ragGrounding.sources.length > 0 && (
+                <div className="mt-gm-2">
+                  <div className="text-gm-xs text-text-muted font-medium mb-gm-1">
+                    命中来源
+                  </div>
+                  {ragGrounding.sources.map((s) => (
+                    <KVRow
+                      key={`${s.document_name}#${s.chunk_index}`}
+                      label={`${s.document_name}#${s.chunk_index}`}
+                      value={`相似度 ${s.similarity.toFixed(3)}`}
+                    />
+                  ))}
+                </div>
+              )}
+              <p className="text-gm-xs text-text-muted mt-gm-2">
+                文档 grounding 开启时，系统从文档库检索相关片段注入答案生成——命中来源标注 [文档名#片段号]，外部知识补内部记忆。
               </p>
             </CollapsibleSection>
           )}

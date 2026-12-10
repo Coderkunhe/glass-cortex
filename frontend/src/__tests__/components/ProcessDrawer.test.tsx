@@ -339,6 +339,55 @@ describe("ProcessDrawer", () => {
     expect(screen.getByText("200")).toBeInTheDocument(); // planner input tokens
     expect(screen.getByText("50")).toBeInTheDocument(); // planner output tokens
   });
+
+  // ── Section 6: 文档 grounding (RAG, Phase 70 Batch 6) ──
+
+  it("shows 文档 grounding section when rag_grounding present", async () => {
+    const traceWithGrounding: ApiTrace & Record<string, unknown> = {
+      ...baseTrace,
+      rag_grounding: {
+        enabled: true,
+        retrieved: 2,
+        top_k: 5,
+        threshold: 0.2,
+        sources: [
+          { document_name: "spec.txt", chunk_index: 0, similarity: 0.87 },
+          { document_name: "spec.txt", chunk_index: 1, similarity: 0.641 },
+        ],
+      },
+    };
+    renderDrawer(traceWithGrounding);
+    await waitForDrawer();
+    expect(screen.getByText("文档 grounding")).toBeInTheDocument();
+    expect(screen.getByText("检索片段数").parentElement).toHaveTextContent("2");
+    expect(screen.getByText("命中来源")).toBeInTheDocument();
+    expect(screen.getByText("spec.txt#0")).toBeInTheDocument();
+    expect(screen.getByText("spec.txt#1")).toBeInTheDocument();
+  });
+
+  it("hides 文档 grounding section when no rag_grounding", async () => {
+    renderDrawer(baseWithExtras);
+    await waitForDrawer();
+    expect(screen.queryByText("文档 grounding")).not.toBeInTheDocument();
+  });
+
+  it("shows 检索错误 when rag_grounding retrieval failed", async () => {
+    const traceWithError: ApiTrace & Record<string, unknown> = {
+      ...baseTrace,
+      rag_grounding: {
+        enabled: true,
+        retrieved: 0,
+        top_k: 5,
+        threshold: 0.2,
+        error: "index load failed",
+      },
+    };
+    renderDrawer(traceWithError);
+    await waitForDrawer();
+    expect(screen.getByText("文档 grounding")).toBeInTheDocument();
+    expect(screen.getByText("检索错误").parentElement).toHaveTextContent("index load failed");
+    expect(screen.queryByText("命中来源")).not.toBeInTheDocument();
+  });
 });
 
 /** 在挂载时自动打开抽屉的辅助组件 */
