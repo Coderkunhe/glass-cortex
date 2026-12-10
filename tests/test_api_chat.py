@@ -175,6 +175,7 @@ class TestChat:
                     max_tokens=512,
                     skip_fact_extraction=False,
                     session_id=None,
+                    doc_chunks=[],
                 )
 
     def test_chat_include_system_prompt(self) -> None:
@@ -631,3 +632,135 @@ class TestChat:
                 data = resp.json()
                 assert data.get("from_cache", False) is False
                 chat_engine.generate_and_store.assert_called_once()
+
+    # ── Phase 70 Batch 6: RAG 文档 grounding 接线 ──
+
+    def test_rag_grounding_disabled_by_default(self) -> None:
+        """Grounding 默认关闭——doc_chunks 传空列表，trace 无 rag_grounding 键。"""
+        recall = MagicMock()
+        recall.recall.return_value = []
+
+        chat_engine = MagicMock()
+        chat_engine.generate_and_store.return_value = (
+            "OK",
+            1,
+            _mock_context_meta(),
+            _mock_api_trace(),
+        )
+
+        planner = MagicMock()
+        with patch("src.planner.IntentResult") as mock_ir:
+            mock_ir.return_value = MagicMock(category="提问", confidence=0.95, rationale="q")
+            planner.classify_intent.return_value = (mock_ir.return_value, {})
+
+            engines = build_mock_engines(recall=recall, chat=chat_engine, planner=planner)
+            with make_client(engines) as client:
+                resp = client.post("/chat", json={"user_input": "Hello"})
+                assert resp.status_code == 200
+                data = resp.json()
+                assert "rag_grounding" not in data["api_trace"]
+                assert chat_engine.generate_and_store.call_args[1]["doc_chunks"] == []
+
+    def test_rag_grounding_enabled_retrieves_and_traces(self) -> None:
+        """Grounding 开启——检索命中片段注入引擎 + trace 携带来源元数据。"""
+        from src.config import DocumentConfig
+
+        recall = MagicMock()
+        recall.recall.return_value = []
+
+        chat_engine = MagicMock()
+        chat_engine.generate_and_store.return_value = (
+            "OK",
+            1,
+            _mock_context_meta(),
+            _mock_api_trace(),
+        )
+
+        planner = MagicMock()
+        with patch("src.planner.IntentResult") as mock_ir:
+            mock_ir.return_value = MagicMock(category="提问", confidence=0.95, rationale="q")
+            planner.classify_intent.return_value = (mock_ir.return_value, {})
+
+            engines = build_mock_engines(recall=recall, chat=chat_engine, planner=planner)
+
+            mock_chunks = [
+                {
+                    "document_id": 1,
+                    "document_name": "spec.txt",
+                    "chunk_index": 3,
+                    "content": "chunk content",
+                    "similarity": 0.87,
+                    "token_count": 8,
+                },
+            ]
+            mock_retriever = MagicMock()
+            mock_retriever.search.return_value = mock_chunks
+
+            with make_client(
+                engines,
+                rag_grounding_enabled=True,
+                document_library_enabled=True,
+                documents=DocumentConfig(search_top_k=5, similarity_threshold=0.2),
+            ) as client:
+                with patch("src.rag.DocumentRetriever", return_value=mock_retriever):
+                    resp = client.post("/chat", json={"user_input": "what does spec.txt say?"})
+                    assert resp.status_code == 200
+                    data = resp.json()
+
+                    # doc_chunks 传给引擎
+                    assert chat_engine.generate_and_store.call_args[1]["doc_chunks"] == mock_chunks
+
+                    # trace 注入 api_trace（照抄 degradation 模式）
+                    assert "rag_grounding" in data["api_trace"]
+                    trace = data["api_trace"]["rag_grounding"]
+                    assert trace["enabled"] is True
+                    assert trace["retrieved"] == 1
+                    assert trace["top_k"] == 5
+                    assert trace["threshold"] == 0.2
+                    assert trace["sources"][0]["document_name"] == "spec.txt"
+                    assert trace["sources"][0]["chunk_index"] == 3
+
+                    # 检索参数正确透传
+                    mock_retriever.search.assert_called_once_with(
+                        "what does spec.txt say?", top_k=5, threshold=0.2
+                    )
+
+    def test_rag_grounding_retrieval_failure_graceful(self) -> None:
+        """检索抛异常——降级为空 chunks，trace 记录 error，聊天管线不阻断。"""
+        from src.config import DocumentConfig
+
+        recall = MagicMock()
+        recall.recall.return_value = []
+
+        chat_engine = MagicMock()
+        chat_engine.generate_and_store.return_value = (
+            "OK",
+            1,
+            _mock_context_meta(),
+            _mock_api_trace(),
+        )
+
+        planner = MagicMock()
+        with patch("src.planner.IntentResult") as mock_ir:
+            mock_ir.return_value = MagicMock(category="提问", confidence=0.95, rationale="q")
+            planner.classify_intent.return_value = (mock_ir.return_value, {})
+
+            engines = build_mock_engines(recall=recall, chat=chat_engine, planner=planner)
+
+            mock_retriever = MagicMock()
+            mock_retriever.search.side_effect = RuntimeError("index load failed")
+
+            with make_client(
+                engines,
+                rag_grounding_enabled=True,
+                document_library_enabled=True,
+                documents=DocumentConfig(search_top_k=5, similarity_threshold=0.2),
+            ) as client:
+                with patch("src.rag.DocumentRetriever", return_value=mock_retriever):
+                    resp = client.post("/chat", json={"user_input": "Hello"})
+                    assert resp.status_code == 200
+                    data = resp.json()
+                    assert chat_engine.generate_and_store.call_args[1]["doc_chunks"] == []
+                    trace = data["api_trace"]["rag_grounding"]
+                    assert trace["retrieved"] == 0
+                    assert "error" in trace

@@ -61,6 +61,9 @@ def make_client(
     mock_settings.log_level = "WARNING"
     mock_settings.profile_data_dir = MagicMock()
     mock_settings.user_profile = "default"
+    # RAG grounding 默认关闭——避免现有测试因 MagicMock 真值误触发真实 embed 模型加载
+    mock_settings.rag_grounding_enabled = False
+    mock_settings.document_library_enabled = False
 
     for key, value in settings_overrides.items():
         setattr(mock_settings, key, value)

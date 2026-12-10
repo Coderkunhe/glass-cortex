@@ -187,6 +187,53 @@ def chat(
             extra={"component": "chat", "degradation": _degradation_trace},
         )
 
+    # ── 步骤 2.6：RAG 文档库 grounding（Phase 70 Batch 6）──
+    # 预算降级后检索外部文档库，把命中片段作为 doc_chunks 注入 ChatEngine。
+    # 与 degradation 相同：检索为尽力而为，失败不阻塞聊天管线。
+    from src.config import settings as _rag_cfg  # noqa: PLC0415
+
+    _rag_grounding_trace: dict[str, Any] = {}
+    doc_chunks: list[dict[str, Any]] = []
+    if _rag_cfg.rag_grounding_enabled and _rag_cfg.document_library_enabled:
+        from src.rag import DocumentRetriever, DocumentStore, get_document_index  # noqa: PLC0415
+
+        try:
+            docs = DocumentStore(store)
+            doc_retriever = DocumentRetriever(docs, get_document_index())
+            doc_chunks = doc_retriever.search(
+                body.user_input,
+                top_k=_rag_cfg.documents.search_top_k,
+                threshold=_rag_cfg.documents.similarity_threshold,
+            )
+            _rag_grounding_trace = {
+                "enabled": True,
+                "retrieved": len(doc_chunks),
+                "top_k": _rag_cfg.documents.search_top_k,
+                "threshold": _rag_cfg.documents.similarity_threshold,
+                "sources": [
+                    {
+                        "document_name": c["document_name"],
+                        "chunk_index": c["chunk_index"],
+                        "similarity": round(float(c["similarity"]), 4),
+                    }
+                    for c in doc_chunks
+                ],
+            }
+            logging.getLogger("glasscortex.api.chat").info(
+                "RAG grounding 检索完成",
+                extra={"component": "chat", "rag_grounding": _rag_grounding_trace},
+            )
+        except Exception as exc:
+            doc_chunks = []
+            _rag_grounding_trace = {
+                "enabled": True,
+                "retrieved": 0,
+                "error": str(exc)[:200],
+            }
+            logging.getLogger("glasscortex.api.chat").warning(
+                "RAG grounding 检索失败，继续管线: %s", exc
+            )
+
     # ── 步骤 3：LLM 生成 + 事实抽取 + 存储 ──
     # 模型路由：intent → complexity → model（仅当路由开启且用户未显式指定模型时生效）
     selected_model = body.model
@@ -223,6 +270,8 @@ def chat(
         }
         if _degradation_trace:
             pre_meta["degradation"] = _degradation_trace
+        if _rag_grounding_trace:
+            pre_meta["rag_grounding"] = _rag_grounding_trace
 
         def _sse_generator() -> Generator[str, None, None]:
             """将 ChatEngine.generate_stream() 的事件转为 SSE 格式。"""
@@ -235,6 +284,7 @@ def chat(
                 temperature=body.temperature,
                 max_tokens=body.max_tokens,
                 two_stage=False,
+                doc_chunks=doc_chunks,
             )
 
             for event in stream_events:
@@ -274,6 +324,9 @@ def chat(
                     if "degradation" in pre_meta:
                         api_trace_dict = cast(dict[str, object], done_payload["api_trace"])
                         api_trace_dict["degradation"] = pre_meta["degradation"]
+                    if "rag_grounding" in pre_meta:
+                        api_trace_dict = cast(dict[str, object], done_payload["api_trace"])
+                        api_trace_dict["rag_grounding"] = pre_meta["rag_grounding"]
 
                     yield (f"event: done\ndata: {json.dumps(done_payload, ensure_ascii=False)}\n\n")
                 elif evt_type == "error":
@@ -315,6 +368,7 @@ def chat(
             max_tokens=body.max_tokens,
             skip_fact_extraction=_skip_fact,
             session_id=body.session_id or None,
+            doc_chunks=doc_chunks,
         )
     except Exception as exc:
         raise HTTPException(
@@ -365,6 +419,10 @@ def chat(
     # 降级决策注入 api_trace（Phase 63 —— 供前端上下文 Lab 展示预算可视化）
     if _degradation_trace:
         api_trace["degradation"] = _degradation_trace
+
+    # RAG grounding 决策注入 api_trace（Phase 70 Batch 6 —— 照抄 degradation 模式）
+    if _rag_grounding_trace:
+        api_trace["rag_grounding"] = _rag_grounding_trace
 
     # 将意图分类完整链路注入 api_trace，供前端深度抽屉展示
     if intent_result:

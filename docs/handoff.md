@@ -1,6 +1,6 @@
 # 交接断点板（Handoff Board）
 
-> 最后更新: 2026-12-10 (Phase 70 Batch 4 后)
+> 最后更新: 2026-12-10 (Phase 70 Batch 6 后)
 > **规则**：每批 commit 前更新本文件「当前断点」段。新会话首条读本文件即知断点，**无需再记接头暗号**。
 > 快速查看：`make handoff` 打印当前断点段。`make check-docs` 基线会自动浮出 `🔖 当前断点` 行（SessionStart hook 每次重启都跑 → 重启即见，无需记暗号），并在断点板落后于需求日志时告警。
 
@@ -8,14 +8,18 @@
 
 ## 🔖 当前断点（下一步直接做这个）
 
-**继续 Phase 70 Batch 6 — RAG 机制进 chat（接线 + trace）**
+**Phase 70 Batch 6 已闭环 ✅** — RAG 文档 grounding 接线到 `/chat`（`rag_grounding_enabled` flag + 预算降级后检索文档库 + `doc_chunks` 注入 + `api_trace["rag_grounding"]` 照抄 degradation 模式）。make check 1384 pass（+3）。
 
-- **抓手**：Batch 5 已让 `ChatEngine` 具备文档 grounding 能力（`doc_chunks` 参数 + `## 文档片段` 分节 + token 记账）。Batch 6 接线：`src/config.py` 加 `rag_grounding_enabled` flag + `api/routers/chat.py` 在预算降级后检索文档库并把 `doc_chunks` 传给 generate/generate_stream/generate_and_store + `api_trace["rag_grounding"]` trace（照抄 `degradation` 模式）。
-- **规模**：🟡 标准（config + chat.py + 测试）。
-- **注意**：**Phase 关闭需用户显式 sign-off**（AI 不得自主标记「完成总结」）。前端提交先起后端。**Batch 6 提交前须 L5 拉通**（Batch 4 拉通后复位，Batch 5 累积 1/2 → Batch 6 达 2/2，先 L5 再 commit）。
+**下一步 Batch 7 方向待用户 sign-off**（候选，按产品视角优先级）：
+1. **前端可见 grounding**：ProcessDrawer / 上下文 Lab 展示 `api_trace["rag_grounding"]`（让用户看到文档库参与了答案生成）——用户可感知，优先。
+2. `documents.enabled` 在 `/documents` 端点强制（当前仅 grounding 门控引用，端点本身不拦）。
+3. grounding 开关 `.env` 文档化 / 默认值评估。
+
+- **注意**：**Phase 关闭需用户显式 sign-off**（AI 不得自主标记「完成总结」）。前端提交先起后端。**Batch 6 已含 L5 拉通并复位**（Batch 5→6），Batch 7 起重新计数。
 
 ## 📌 上一步完成
 
+- **Phase 70 Batch 6** — RAG 文档 grounding 接线：`config.py` 加 `rag_grounding_enabled` flag + `chat.py` 检索文档库注入 `doc_chunks` + `api_trace["rag_grounding"]`。含 L5 拉通（Batch 5→6）。make check 1384 pass（+3）。
 - **Phase 70 Batch 5** — RAG 机制进 chat（引擎文档 grounding）：`ChatEngine` 5 方法加 `doc_chunks` 参数 + `## 文档片段` 分节 + token 记账。make check 1381 pass（+4）。
 - **Phase 70 Batch 4** — 打磨 + 端到端联调：ask 404 友好提示（`askNoMatch`）+ 答案纯文本化（后端 system prompt）+ 真实文档 E2E 验证。make check 1377 · vitest 1848 · check-theme 7 路由 0 errors。含 L5 拉通（Batch 3→4）。
 - **Phase 70 Batch 3** — 前端 /rag 上手操作面（上传/列表/检索/问答四合一 + FormData 上传管道）。
@@ -24,7 +28,7 @@
 
 ## ⚠️ 下批前必做
 
-- **L5 拉通**：Batch 4 拉通后已复位，累积 0/2。**Batch 6 提交前必须做 L5 拉通**（写 L5 条目 + `bash tools/l5-reset.sh "..."`，复位提交 subject 含 `跨批一致性拉通` 触发词）。
+- **L5 拉通**：Batch 5→6 拉通后已复位，累积 0/2。**Batch 8 提交前必须做 L5 拉通**（Batch 7 累积 1/2 → Batch 8 达 2/2，先 L5 再 commit；写 L5 条目 + `bash tools/l5-reset.sh "..."`，复位提交 subject 含 `跨批一致性拉通` 触发词）。
 - **前端提交先起后端**：`check-theme`/`check-coordination`（Playwright）只自启 Next dev(:3000)，**不启后端**。先 `PYTHONPATH=. HF_HUB_OFFLINE=1 ./venv/bin/uvicorn api.main:app --port 8000` 等 `/health` 200，否则 `ERR_CONNECTION_REFUSED` 判 FAIL。
 
 ## 🗺️ 剩余远期（4 项）

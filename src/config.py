@@ -322,6 +322,7 @@ class DocumentConfig:
     """
 
     enabled: bool = False  # 文档库总开关，默认关闭（渐进上线）
+    rag_grounding_enabled: bool = False  # 文档 grounding 接线到 /chat 的开关（Phase 70 Batch 6）
     chunk_size: int = 500  # 切块字符数（默认 500 字符）
     chunk_overlap: int = 50  # 相邻块重叠字符数
     search_top_k: int = 5  # 检索返回片段数
@@ -771,6 +772,10 @@ class Settings:
     @property
     def document_library_enabled(self) -> bool:
         return self.documents.enabled
+
+    @property
+    def rag_grounding_enabled(self) -> bool:
+        return self.documents.rag_grounding_enabled
 
     # ── 向后兼容类方法 ──
 
