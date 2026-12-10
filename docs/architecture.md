@@ -1,6 +1,6 @@
 # 架构文档
 
-> 最后更新: 2026-12-11 (Phase 70 Batch 11 — /rag 禁用态 UX · RAG 支柱 B1-B11)
+> 最后更新: 2026-12-11 (Phase 70 Batch 12 — DocumentRetriever 测试补齐 · RAG 支柱 B1-B12)
 
 ## 系统架构图
 
