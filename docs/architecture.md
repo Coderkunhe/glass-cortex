@@ -510,7 +510,8 @@
 | 前端 — 仪表盘字体放大 | ✅ 完成 | 2026-08-08 | PageHeader `text-gm-2xl` · 摘要卡片数值 `text-gm-xl` · 门禁/提交 `text-gm-base` · 全板块间距加大 — Phase 69 B3 |
 | 前端 — Footer 工程入口 + Admin 命名统一 | ✅ 完成 | 2026-08-08 | Footer 新增「AI 工程」→ `/admin` 链接 · Admin 全链路命名升级「工程管理面板」→「AI 工程协作管理面板」· AdminSidebar 品牌副标题同步 — Phase 69 B4 |
 | 前端 — 钻取面板数据地基 + L5 时间线 | ✅ 完成 | 2026-08-09 | `check_docs.py` 结构化数据输出 3 新 key · `L5TimelineDetail.tsx` ⭐ 垂直线性时间轴 · HealthPanel 卡片展开式钻取(手风琴) — Phase 69 B5 |
-| RAG 文档 grounding env 接线 + E2E 验证工具 | ✅ 完成 | 2026-12-10 | `src/config.py` `_env_bool` helper + `document_library_enabled`/`rag_grounding_enabled` 惰性 env property（`DOCUMENTS__ENABLED`/`DOCUMENTS__RAG_GROUNDING_ENABLED`）· `tools/check_grounding.py` ⭐ 按需 E2E 脚本（/rag 上传→检索冒烟→聊天→抽屉断言命中来源）· `make check-grounding` · IntentPill aria-label — Phase 70 Batch 8（E2E 发现 I-159 文档上传段错误，登记 master-backlog P0） |
+| RAG 文档 grounding env 接线 + E2E 验证工具 | ✅ 完成 | 2026-12-10 | `src/config.py` `_env_bool` helper + `document_library_enabled`/`rag_grounding_enabled` 惰性 env property（`DOCUMENTS__ENABLED`/`DOCUMENTS__RAG_GROUNDING_ENABLED`）· `tools/check_grounding.py` ⭐ 按需 E2E 脚本（/rag 上传→检索冒烟→聊天→抽屉断言命中来源）· `make check-grounding` · IntentPill aria-label — Phase 70 Batch 8 |
+| 文档索引损坏文件自愈 | ✅ 完成 | 2026-12-10 | `src/rag/document_index.py` `_is_valid_usearch_index` magic 字节校验 + `get_document_index` 损坏/旧格式 `documents.usearch` 删除重建——修复 I-159 文档上传段错误（usearch `add_many` native SIGSEGV）· `tools/check_grounding.py` 抽屉断言选择器修复 — Phase 70 Batch 9 |
 
 ## 架构决策记录
 
