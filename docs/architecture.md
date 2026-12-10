@@ -514,6 +514,7 @@
 | 文档索引损坏文件自愈 | ✅ 完成 | 2026-12-10 | `src/rag/document_index.py` `_is_valid_usearch_index` magic 字节校验 + `get_document_index` 损坏/旧格式 `documents.usearch` 删除重建——修复 I-159 文档上传段错误（usearch `add_many` native SIGSEGV）· `tools/check_grounding.py` 抽屉断言选择器修复 — Phase 70 Batch 9 |
 | 文档库总开关 documents.enabled 端点强制 | ✅ 完成 | 2026-12-10 | `api/routers/documents.py` `_require_documents_enabled()` 惰性读 `DOCUMENTS__ENABLED`，list/upload/search/ask/delete 五端点 gate，关闭时统一返回 503（与 ask 的 404「无匹配」语义区分）— Phase 70 Batch 10 |
 | /rag 禁用态 UX + 开关探测端点 | ✅ 完成 | 2026-12-11 | `GET /documents/status`（`DocumentLibraryStatus`）不设 503 门禁、惰性读开关供前端探测 · `RagShell` 开关探测 + 禁用态横幅（`header` 变量 + 提前返回，隐藏上传/检索/问答控件）— Phase 70 Batch 11 |
+| commit message BN 简写机械防呆 | ✅ 完成 | 2026-12-11 | `tools/commit-msg.sh` — commit-msg hook 阻断 `\bB[0-9]+\b` 简写（规则 13「简写禁止」），词边界放行 `Batch N`/`USB3.0`/`B2B` · `make hooks`/`setup` 接入安装 — Phase 1000 Batch 161 |
 
 ## 架构决策记录
 

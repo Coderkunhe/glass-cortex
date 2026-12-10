@@ -26,7 +26,7 @@ help:
 	@echo "  make dev        一键启动 API + 前端（开发模式）"
 	@echo "  make devctl     后台幂等启动 API+前端（自动热重载，关终端不中断）"
 	@echo "  make api        启动 FastAPI REST API (Phase 28 M1)"
-	@echo "  make hooks     安装 git hooks（pre-commit + pre-push 自动镜像）"
+	@echo "  make hooks     安装 git hooks（post-commit 计数 + pre-push 镜像 + commit-msg 简写阻断）"
 	@echo "  make ship      全栈门禁 → 推送 Gitee → 自动镜像 GitHub（唯一推送命令）"
 	@echo "  make frontend-setup  安装前端 npm 依赖"
 	@echo "  make frontend-dev    启动 Next.js 开发服务器"
@@ -45,6 +45,8 @@ setup:
 	@cp tools/post-commit.sh .git/hooks/post-commit && chmod +x .git/hooks/post-commit
 	@echo "→ 安装 pre-push hook（push master → 自动镜像 GitHub）"
 	@cp scripts/pre-push .git/hooks/pre-push && chmod +x .git/hooks/pre-push
+	@echo "→ 安装 commit-msg hook（规则 13 Batch 简写阻断）"
+	@cp tools/commit-msg.sh .git/hooks/commit-msg && chmod +x .git/hooks/commit-msg
 	@echo "✅ 环境就绪，运行 make check 验证"
 
 # ── 清理：回到 clone 状态 ─────────────────────────────────────
@@ -293,4 +295,5 @@ contract-snapshot:
 hooks:
 	@cp tools/post-commit.sh .git/hooks/post-commit && chmod +x .git/hooks/post-commit
 	@cp scripts/pre-push .git/hooks/pre-push && chmod +x .git/hooks/pre-push
-	@echo "✅ git hooks 已安装（post-commit Batch 计数 + pre-push 自动镜像 GitHub）"
+	@cp tools/commit-msg.sh .git/hooks/commit-msg && chmod +x .git/hooks/commit-msg
+	@echo "✅ git hooks 已安装（post-commit Batch 计数 + pre-push 自动镜像 GitHub + commit-msg 简写阻断）"
