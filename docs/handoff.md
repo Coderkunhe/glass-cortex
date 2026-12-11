@@ -1,6 +1,6 @@
 # 交接断点板（Handoff Board）
 
-> 最后更新: 2026-12-11 (Phase 71 Batch 3 R16 工具调用决策链 · Phase 71 完成)
+> 最后更新: 2026-12-12 (Phase 71 Batch 4 审查收尾 · Phase 71 完成)
 > **规则**：每批 commit 前更新本文件「当前断点」段。新会话首条读本文件即知断点，**无需再记接头暗号**。
 > 快速查看：`make handoff` 打印当前断点段。`make check-docs` 基线会自动浮出 `🔖 当前断点` 行（SessionStart hook 每次重启都跑 → 重启即见，无需记暗号），并在断点板落后于需求日志时告警。
 
@@ -10,7 +10,7 @@
 
 **Phase 71 Batch 3 已闭环 ✅（R16 工具调用决策链）** — `chat.py` 埋点 `tool_calls` 决策链（memory_search=recall 降级前命中数 + document_search=rag_grounding 看开关）+ `ProcessDrawer` R16 分节。make check 1408（+2）· tsc 0 · eslint 0 · vitest 1860（+3）· check-theme 8 路由 0 errors。L5 拉通覆盖 Batch 2→3，checkpoint 复位。
 
-**Phase 71 完成 ✅（待用户 sign-off）** — MCP 工具调用透明化三连批闭环：后端工具注册表（B1）→ 前端沙盒上手（B2）→ 管线工具调用决策链（B3）。
+**Phase 71 完成 ✅（待用户 sign-off）** — MCP 工具调用透明化三连批闭环：后端工具注册表（B1）→ 前端沙盒上手（B2）→ 管线工具调用决策链（B3）+ 审查收尾修复（B4，threshold 0 篡改 + 流式 tool_calls 测试）。
 
 **下一步 Phase 72 Batch 1 — ch3/ch4 MCP 伏笔兑现**（learn 正课独立 Phase）。
 
@@ -24,6 +24,7 @@
 
 ## 📌 上一步完成
 
+- **Phase 71 Batch 4** — 审查收尾。`McpShell.tsx` threshold 构造改用 `Number.isFinite`（修 0 篡改 + memory_search 默认阈值契约漂移）+ `McpShell.test.tsx` threshold=0 防回归 + `test_stream.py` 流式 done 合并 tool_calls 断言。make check 1409（+1）· vitest 1861（+1）。
 - **Phase 71 Batch 3** — R16 工具调用决策链。`chat.py` 埋点 `tool_calls` 决策链（memory_search=recall + document_search=rag_grounding）+ `ProcessDrawer` R16 分节。make check 1408（+2）· vitest 1860（+3）· check-theme 8 路由 0 errors。含 L5 拉通（Batch 2→3）。
 - **Phase 71 Batch 2** — 前端 /mcp 沙盒。`McpShell.tsx` 两栏操作面（左工具注册表 + 右手动调用）+ `page.tsx` + `types-mcp.ts` 三类型 + `client.ts` listMcpTools/callMcpTool + navLinks `/mcp` + `McpShell.test.tsx` 5 tests。tsc 0 · eslint 0 · vitest 1857（+5）· check-theme 8 路由 0 errors（含 /mcp）。
 - **Phase 71 Batch 1** — 后端 MCP 演示 server。`api/routers/mcp.py`（GET /mcp/tools 工具注册表 + POST /mcp/call 工具调用）+ `api/schemas.py` 3 模型 + `main.py` include_router + `test_api_mcp.py` 6 tests。自研轻量 MCP 结构零 mcp 依赖。make check 1406（+6）。含 L5 拉通（Batch 161→Phase 71 Batch 1）。

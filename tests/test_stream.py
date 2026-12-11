@@ -339,6 +339,59 @@ class TestChatStreamEndpoint:
                 lines = body.strip().split("\n\n")
                 assert len(lines) >= 2  # at least token + done
 
+    def test_stream_done_injects_tool_calls(self) -> None:
+        """R16: 流式 done 事件合并 pre_meta 的 tool_calls 决策链到 api_trace。"""
+        import json
+
+        recall = MagicMock()
+        recall.recall.return_value = []
+
+        chat_engine = MagicMock()
+        chat_engine.generate_stream.return_value = iter(
+            [
+                {"type": "token", "delta": "A"},
+                {
+                    "type": "done",
+                    "response_text": "A",
+                    "context_meta": {},
+                    "api_trace": {},
+                    "episode_id": 1,
+                },
+            ]
+        )
+        chat_engine.store_response.return_value = 1
+
+        planner = MagicMock()
+        with patch("src.planner.IntentResult") as mock_ir:
+            mock_ir.return_value = MagicMock(
+                category="提问",
+                confidence=0.9,
+                rationale="test",
+            )
+            planner.classify_intent.return_value = (mock_ir.return_value, {})
+
+            engines = build_mock_engines(recall=recall, chat=chat_engine, planner=planner)
+            with make_client(engines, response_cache_enabled=False) as client:
+                resp = client.post("/chat", json={"user_input": "Hello", "stream": True})
+                body = resp.text
+
+                # 提取 done 事件的 data JSON
+                done_data: dict[str, Any] | None = None
+                for event_block in body.strip().split("\n\n"):
+                    if "event: done" not in event_block:
+                        continue
+                    for line in event_block.split("\n"):
+                        if line.startswith("data: "):
+                            done_data = json.loads(line[len("data: ") :])
+
+                assert done_data is not None
+                tool_calls = done_data["api_trace"]["tool_calls"]
+                assert len(tool_calls) == 2
+                assert tool_calls[0]["tool"] == "memory_search"
+                assert tool_calls[0]["invoked"] is True
+                assert tool_calls[1]["tool"] == "document_search"
+                assert tool_calls[1]["invoked"] is False
+
     def test_cache_hit_ignores_stream_flag(self) -> None:
         """Cache hit returns full JSON even when stream=true is requested."""
         recall = MagicMock()

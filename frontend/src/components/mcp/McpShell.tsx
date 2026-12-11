@@ -97,7 +97,15 @@ export default function McpShell() {
         arguments: {
           query: q,
           top_k: clamp(parseInt(topK, 10) || 5, 1, 50),
-          threshold: clamp(parseFloat(threshold) || 0.2, 0, 1),
+          // threshold 区分「空/非法输入（NaN → 按工具默认 0.1/0.2）」与「合法 0（保持 0）」，
+          // 避免 parseFloat("0") || 0.2 把 0 静默篡改成 0.2（审查发现，Phase 71 收尾）。
+          threshold: clamp(
+            Number.isFinite(parseFloat(threshold))
+              ? parseFloat(threshold)
+              : (selectedTool === "document_search" ? 0.2 : 0.1),
+            0,
+            1,
+          ),
         },
       });
       setResult(res);

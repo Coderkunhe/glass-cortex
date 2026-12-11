@@ -152,4 +152,30 @@ describe("McpShell", () => {
 
     expect(await screen.findByText(/文档库功能未启用/)).toBeInTheDocument();
   });
+
+  it("preserves threshold=0 instead of falling back to the default", async () => {
+    mockFetch.mockResolvedValueOnce(toolsRes());
+    mockFetch.mockResolvedValueOnce(
+      jsonRes({ tool_name: "memory_search", count: 0, result: [] }),
+    );
+    render(<McpShell />);
+    await screen.findByRole("button", { name: "memory_search" });
+
+    fireEvent.change(screen.getByLabelText("相似度阈值"), {
+      target: { value: "0" },
+    });
+    fireEvent.change(screen.getByLabelText("工具查询"), {
+      target: { value: "hello" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /调用/ }));
+
+    await screen.findByText(/命中 0 条/);
+
+    // 断言 callMcpTool 的 arguments.threshold 保持 0，而非被 || 0.2 兜底篡改
+    const options = mockFetch.mock.calls[1][1] as { body: string };
+    const callBody = JSON.parse(options.body) as {
+      arguments: { threshold: number };
+    };
+    expect(callBody.arguments.threshold).toBe(0);
+  });
 });
