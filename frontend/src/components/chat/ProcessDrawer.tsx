@@ -11,7 +11,7 @@
 "use client";
 
 import { useRef, useEffect, useCallback, useState } from "react";
-import { RiCloseLine, RiSearchLine, RiShareBoxLine, RiDownloadLine, RiFileListLine, RiHashtag, RiErrorWarningLine, RiGitBranchLine } from "@remixicon/react";
+import { RiCloseLine, RiSearchLine, RiShareBoxLine, RiDownloadLine, RiFileListLine, RiHashtag, RiErrorWarningLine, RiGitBranchLine, RiToolsLine } from "@remixicon/react";
 import { useDrawer } from "./DrawerContext";
 import Drawer from "@/components/ui/Drawer";
 import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
@@ -358,6 +358,12 @@ export default function ProcessDrawer() {
         error?: string }
     | null;
 
+  // R16: tool_calls — MCP 工具调用决策链 (Phase 71 Batch 3)
+  const toolCalls = getExtra(trace, "tool_calls") as
+    | { tool: string; description?: string; invoked: boolean; result_count: number;
+        top_k?: number; threshold?: number }[]
+    | null;
+
   const totalTokens = trace.prompt_tokens + trace.completion_tokens;
 
   // Generate Python request code from trace
@@ -497,6 +503,36 @@ export default function ProcessDrawer() {
               )}
               <p className="text-gm-xs text-text-muted mt-gm-2">
                 文档 grounding 开启时，系统从文档库检索相关片段注入答案生成——命中来源标注 [文档名#片段号]，外部知识补内部记忆。
+              </p>
+            </CollapsibleSection>
+          )}
+
+          {/* R16: 工具调用决策链 — MCP tool-call decision chain (Phase 71 Batch 3) */}
+          {toolCalls && toolCalls.length > 0 && (
+            <CollapsibleSection className="mx-gm-4 mb-gm-3" icon={<RiToolsLine className="w-4 h-4" />} title="工具调用决策链" variant="card" animated>
+              <div className="space-y-gm-2">
+                {toolCalls.map((call, i) => (
+                  <div key={`${call.tool}-${i}`} className="rounded-gm-sm border border-border bg-surface p-gm-2_5">
+                    <div className="flex items-center gap-gm-2">
+                      <span className="text-gm-xs font-medium text-brand">{call.tool}</span>
+                      <span className="ml-auto shrink-0 text-gm-xs text-text-muted tabular-nums">
+                        {call.invoked ? `命中 ${call.result_count} 条` : "未调用"}
+                      </span>
+                    </div>
+                    {call.description && (
+                      <p className="text-gm-xs text-text-muted mt-gm-1">{call.description}</p>
+                    )}
+                    {call.invoked && call.top_k !== undefined && (
+                      <div className="mt-gm-1_5">
+                        <KVRow label="Top-K" value={String(call.top_k)} />
+                        <KVRow label="相似度阈值" value={String(call.threshold ?? "")} />
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <p className="text-gm-xs text-text-muted mt-gm-2">
+                工具调用决策链——本次请求管线内依次调用的 MCP 工具：memory_search（记忆召回）→ document_search（文档检索），记录每步是否调用与命中数。
               </p>
             </CollapsibleSection>
           )}

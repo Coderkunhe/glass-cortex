@@ -764,3 +764,91 @@ class TestChat:
                     trace = data["api_trace"]["rag_grounding"]
                     assert trace["retrieved"] == 0
                     assert "error" in trace
+
+    # ── Phase 71 Batch 3: R16 工具调用决策链 ──
+
+    def test_tool_calls_decision_chain_injected(self) -> None:
+        """R16: tool_calls 决策链总是注入——默认 memory_search 调用 + document_search 未调用。"""
+        recall = MagicMock()
+        recall.recall.return_value = []
+
+        chat_engine = MagicMock()
+        chat_engine.generate_and_store.return_value = (
+            "OK",
+            1,
+            _mock_context_meta(),
+            _mock_api_trace(),
+        )
+
+        planner = MagicMock()
+        with patch("src.planner.IntentResult") as mock_ir:
+            mock_ir.return_value = MagicMock(category="提问", confidence=0.95, rationale="q")
+            planner.classify_intent.return_value = (mock_ir.return_value, {})
+
+            engines = build_mock_engines(recall=recall, chat=chat_engine, planner=planner)
+            with make_client(engines) as client:
+                resp = client.post("/chat", json={"user_input": "Hello"})
+                assert resp.status_code == 200
+                data = resp.json()
+
+                tool_calls = data["api_trace"]["tool_calls"]
+                assert len(tool_calls) == 2
+                assert tool_calls[0]["tool"] == "memory_search"
+                assert tool_calls[0]["invoked"] is True
+                assert tool_calls[0]["result_count"] == 0
+                assert tool_calls[1]["tool"] == "document_search"
+                assert tool_calls[1]["invoked"] is False
+                assert tool_calls[1]["result_count"] == 0
+
+    def test_tool_calls_document_search_enabled(self) -> None:
+        """R16: RAG grounding 开启时 document_search 工具 invoked=True + 携带 top_k/threshold。"""
+        from src.config import DocumentConfig
+
+        recall = MagicMock()
+        recall.recall.return_value = []
+
+        chat_engine = MagicMock()
+        chat_engine.generate_and_store.return_value = (
+            "OK",
+            1,
+            _mock_context_meta(),
+            _mock_api_trace(),
+        )
+
+        planner = MagicMock()
+        with patch("src.planner.IntentResult") as mock_ir:
+            mock_ir.return_value = MagicMock(category="提问", confidence=0.95, rationale="q")
+            planner.classify_intent.return_value = (mock_ir.return_value, {})
+
+            engines = build_mock_engines(recall=recall, chat=chat_engine, planner=planner)
+
+            mock_retriever = MagicMock()
+            mock_retriever.search.return_value = [
+                {
+                    "document_id": 1,
+                    "document_name": "spec.txt",
+                    "chunk_index": 0,
+                    "content": "chunk",
+                    "similarity": 0.87,
+                    "token_count": 8,
+                },
+            ]
+
+            with make_client(
+                engines,
+                rag_grounding_enabled=True,
+                document_library_enabled=True,
+                documents=DocumentConfig(search_top_k=5, similarity_threshold=0.2),
+            ) as client:
+                with patch("src.rag.DocumentRetriever", return_value=mock_retriever):
+                    resp = client.post("/chat", json={"user_input": "Hello"})
+                    assert resp.status_code == 200
+                    data = resp.json()
+
+                    tool_calls = data["api_trace"]["tool_calls"]
+                    assert len(tool_calls) == 2
+                    assert tool_calls[1]["tool"] == "document_search"
+                    assert tool_calls[1]["invoked"] is True
+                    assert tool_calls[1]["result_count"] == 1
+                    assert tool_calls[1]["top_k"] == 5
+                    assert tool_calls[1]["threshold"] == 0.2

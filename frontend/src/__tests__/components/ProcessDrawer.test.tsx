@@ -388,6 +388,46 @@ describe("ProcessDrawer", () => {
     expect(screen.getByText("检索错误").parentElement).toHaveTextContent("index load failed");
     expect(screen.queryByText("命中来源")).not.toBeInTheDocument();
   });
+
+  // ── Section 7: 工具调用决策链 (MCP, Phase 71 Batch 3) ──
+
+  it("shows 工具调用决策链 section when tool_calls present", async () => {
+    const traceWithToolCalls: ApiTrace & Record<string, unknown> = {
+      ...baseTrace,
+      tool_calls: [
+        { tool: "memory_search", description: "语义检索用户记忆库", invoked: true, result_count: 3 },
+        { tool: "document_search", description: "检索外部文档库", invoked: true, result_count: 2, top_k: 5, threshold: 0.2 },
+      ],
+    };
+    renderDrawer(traceWithToolCalls);
+    await waitForDrawer();
+    expect(screen.getByText("工具调用决策链")).toBeInTheDocument();
+    expect(screen.getByText("memory_search")).toBeInTheDocument();
+    expect(screen.getByText("document_search")).toBeInTheDocument();
+    expect(screen.getByText("命中 3 条")).toBeInTheDocument();
+    expect(screen.getByText("命中 2 条")).toBeInTheDocument();
+    expect(screen.getByText("Top-K").parentElement).toHaveTextContent("5");
+  });
+
+  it("hides 工具调用决策链 section when no tool_calls", async () => {
+    renderDrawer(baseWithExtras);
+    await waitForDrawer();
+    expect(screen.queryByText("工具调用决策链")).not.toBeInTheDocument();
+  });
+
+  it("shows 未调用 when a tool is not invoked", async () => {
+    const traceWithDisabled: ApiTrace & Record<string, unknown> = {
+      ...baseTrace,
+      tool_calls: [
+        { tool: "memory_search", description: "语义检索用户记忆库", invoked: true, result_count: 3 },
+        { tool: "document_search", description: "检索外部文档库", invoked: false, result_count: 0 },
+      ],
+    };
+    renderDrawer(traceWithDisabled);
+    await waitForDrawer();
+    expect(screen.getByText("工具调用决策链")).toBeInTheDocument();
+    expect(screen.getByText("未调用")).toBeInTheDocument();
+  });
 });
 
 /** 在挂载时自动打开抽屉的辅助组件 */

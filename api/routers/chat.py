@@ -132,6 +132,9 @@ def chat(
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Recall failed: {exc}") from exc
 
+    # R16: 工具调用决策链 — 记录 memory_search 原始命中数（预算降级缩减前）
+    _recall_count = len(recalled)
+
     # ── 步骤 2.5：上下文预算检查 + 自动降级（Phase 63）──
     from src.config import settings as _budget_cfg  # noqa: PLC0415
 
@@ -234,6 +237,27 @@ def chat(
                 "RAG grounding 检索失败，继续管线: %s", exc
             )
 
+    # R16: 工具调用决策链 — 按管线顺序记录本次请求调用的 MCP 工具
+    _doc_search_enabled = bool(_rag_cfg.rag_grounding_enabled and _rag_cfg.document_library_enabled)
+    _tool_calls: list[dict[str, Any]] = [
+        {
+            "tool": "memory_search",
+            "description": "语义检索用户记忆库",
+            "invoked": True,
+            "result_count": _recall_count,
+        },
+    ]
+    _doc_call: dict[str, Any] = {
+        "tool": "document_search",
+        "description": "检索外部文档库",
+        "invoked": _doc_search_enabled,
+        "result_count": len(doc_chunks) if _doc_search_enabled else 0,
+    }
+    if _doc_search_enabled:
+        _doc_call["top_k"] = _rag_cfg.documents.search_top_k
+        _doc_call["threshold"] = _rag_cfg.documents.similarity_threshold
+    _tool_calls.append(_doc_call)
+
     # ── 步骤 3：LLM 生成 + 事实抽取 + 存储 ──
     # 模型路由：intent → complexity → model（仅当路由开启且用户未显式指定模型时生效）
     selected_model = body.model
@@ -272,6 +296,7 @@ def chat(
             pre_meta["degradation"] = _degradation_trace
         if _rag_grounding_trace:
             pre_meta["rag_grounding"] = _rag_grounding_trace
+        pre_meta["tool_calls"] = _tool_calls
 
         def _sse_generator() -> Generator[str, None, None]:
             """将 ChatEngine.generate_stream() 的事件转为 SSE 格式。"""
@@ -327,6 +352,9 @@ def chat(
                     if "rag_grounding" in pre_meta:
                         api_trace_dict = cast(dict[str, object], done_payload["api_trace"])
                         api_trace_dict["rag_grounding"] = pre_meta["rag_grounding"]
+                    if "tool_calls" in pre_meta:
+                        api_trace_dict = cast(dict[str, object], done_payload["api_trace"])
+                        api_trace_dict["tool_calls"] = pre_meta["tool_calls"]
 
                     yield (f"event: done\ndata: {json.dumps(done_payload, ensure_ascii=False)}\n\n")
                 elif evt_type == "error":
@@ -423,6 +451,9 @@ def chat(
     # RAG grounding 决策注入 api_trace（Phase 70 Batch 6 —— 照抄 degradation 模式）
     if _rag_grounding_trace:
         api_trace["rag_grounding"] = _rag_grounding_trace
+
+    # R16: 工具调用决策链注入 api_trace（Phase 71 Batch 3 —— 照抄 rag_grounding 模式）
+    api_trace["tool_calls"] = _tool_calls
 
     # 将意图分类完整链路注入 api_trace，供前端深度抽屉展示
     if intent_result:
