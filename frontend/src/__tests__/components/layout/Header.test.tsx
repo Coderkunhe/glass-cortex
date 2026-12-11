@@ -24,10 +24,12 @@ describe("Header", () => {
     expect(screen.getByText("GlassCortex")).toBeInTheDocument();
   });
 
-  it("renders all 5 nav links", () => {
+  it("renders all 7 nav links", () => {
     render(<Header />);
     expect(screen.getByRole("link", { name: "聊天" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "问答" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "文档库" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "MCP" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "可观测" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "实验室" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "画像" })).toBeInTheDocument();

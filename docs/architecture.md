@@ -516,6 +516,7 @@
 | /rag 禁用态 UX + 开关探测端点 | ✅ 完成 | 2026-12-11 | `GET /documents/status`（`DocumentLibraryStatus`）不设 503 门禁、惰性读开关供前端探测 · `RagShell` 开关探测 + 禁用态横幅（`header` 变量 + 提前返回，隐藏上传/检索/问答控件）— Phase 70 Batch 11 |
 | commit message BN 简写机械防呆 | ✅ 完成 | 2026-12-11 | `tools/commit-msg.sh` — commit-msg hook 阻断 `\bB[0-9]+\b` 简写（规则 13「简写禁止」），词边界放行 `Batch N`/`USB3.0`/`B2B` · `make hooks`/`setup` 接入安装 — Phase 1000 Batch 161 |
 | MCP 工具调用后端演示 server | ✅ 完成 | 2026-12-11 | `api/routers/mcp.py` ⭐ — `GET /mcp/tools` 工具注册表（memory_search + document_search 的 name/description/inputSchema）+ `POST /mcp/call` 工具调用（内部路由 `RecallEngine.recall()` / `DocumentRetriever.search()`）· 自研轻量 MCP 结构零 mcp 依赖 · `api/schemas.py` McpToolInfo/McpToolCallRequest/McpToolCallResponse — Phase 71 Batch 1 |
+| MCP 工具调用前端沙盒 | ✅ 完成 | 2026-12-11 | `frontend/src/components/mcp/McpShell.tsx` ⭐ — 两栏操作面（左工具注册表 + 右手动调用，原始 JSON 结果 + 503 禁用态）· `app/mcp/page.tsx` Server Component · `lib/api/types-mcp.ts` 三类型 + `client.ts` listMcpTools/callMcpTool · navLinks `/mcp` 导航 — Phase 71 Batch 2 |
 
 ## 架构决策记录
 

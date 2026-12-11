@@ -7,6 +7,7 @@
  *    types-profiles.ts — Profile 管理
  *    types-traces.ts  — 追踪 / 指标 / 日志
  *    types-admin.ts   — Admin 管理面板 (Phase 68 B3)
+ *    types-mcp.ts     — MCP 工具调用 (Phase 71)
  */
 
 export type {
@@ -132,3 +133,9 @@ export type {
   DocumentAskResponse,
   DocumentLibraryStatus,
 } from "./types-rag";
+
+export type {
+  McpToolInfo,
+  McpToolCallRequest,
+  McpToolCallResponse,
+} from "./types-mcp";

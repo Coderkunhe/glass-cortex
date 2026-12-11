@@ -64,6 +64,9 @@ import type {
   DocumentAskRequest,
   DocumentAskResponse,
   DocumentLibraryStatus,
+  McpToolInfo,
+  McpToolCallRequest,
+  McpToolCallResponse,
 } from "./types";
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -598,4 +601,16 @@ export const api = {
   /** 删除文档 + 级联删 chunk，并从向量索引移除 */
   deleteDocument: (documentId: number) =>
     request<DocumentInfo>(`/documents/${documentId}`, { method: "DELETE" }),
+
+  // ── MCP 工具调用 (Phase 71) ─────────────────────────────────────────
+
+  /** 列出服务端暴露的 MCP 工具注册表（工具名 + 描述 + inputSchema） */
+  listMcpTools: () => request<McpToolInfo[]>("/mcp/tools"),
+
+  /** 手动触发一次工具调用——指定工具名 + 参数，返回命中数 + 原始结果列表 */
+  callMcpTool: (body: McpToolCallRequest) =>
+    request<McpToolCallResponse>("/mcp/call", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
 };

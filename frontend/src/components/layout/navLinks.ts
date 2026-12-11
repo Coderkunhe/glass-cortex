@@ -5,6 +5,7 @@ export const PAGE_LINKS = [
   { href: "/", label: "聊天" },
   { href: "/learn", label: "问答" },
   { href: "/rag", label: "文档库" },
+  { href: "/mcp", label: "MCP" },
   { href: "/observability", label: "可观测" },
   { href: "/lab", label: "实验室" },
   { href: "/profile", label: "画像" },
