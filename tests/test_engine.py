@@ -78,7 +78,7 @@ class TestDocGrounding:
     def test_empty_doc_chunks_omits_section(self, engine: ChatEngine) -> None:
         prompt, meta = engine._build_system_prompt([], doc_chunks=None)
         assert "文档片段" not in prompt
-        assert meta["documents_count"] == 0
+        assert meta["doc_chunks_count"] == 0
 
     def test_doc_chunks_adds_section(self, engine: ChatEngine) -> None:
         recalled = [{"content": "用户喜欢布偶猫", "initial_strength": 0.95}]
@@ -92,7 +92,7 @@ class TestDocGrounding:
         assert "goodbye moon" in prompt
         assert "[notes.txt#0]" in prompt
         assert "[notes.txt#1]" in prompt
-        assert meta["documents_count"] == 2
+        assert meta["doc_chunks_count"] == 2
         assert cast(int, meta["documents_token_before"]) > 0
         assert cast(int, meta["documents_token_after"]) > 0
 
@@ -104,7 +104,7 @@ class TestDocGrounding:
         assert "## 文档片段" in prompt
         assert "only doc" in prompt
         assert "首次见面" not in prompt
-        assert meta["documents_count"] == 1
+        assert meta["doc_chunks_count"] == 1
 
     def test_two_stage_doc_chunks(self, engine: ChatEngine) -> None:
         recalled = [{"content": "用户提到过敏", "initial_strength": 0.60}]
@@ -115,7 +115,7 @@ class TestDocGrounding:
         assert "## 文档片段" in prompt
         assert "RAG 检索" in prompt
         assert "[spec.md#2]" in prompt
-        assert meta["documents_count"] == 1
+        assert meta["doc_chunks_count"] == 1
         assert ref_map  # 两阶段 ref_map 仍正常产出
 
 

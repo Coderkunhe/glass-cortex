@@ -159,3 +159,45 @@ def test_memory_search_strengthen_false_string_is_honored() -> None:
         )
         assert resp.status_code == 200
         recall.recall.assert_called_once_with(query="q", top_k=5, threshold=0.1, strengthen=False)
+
+
+def test_memory_search_top_k_clamped_to_minimum() -> None:
+    """top_k=0 被 _bounded_int 夹取到下限 1，而非透传非法 0。"""
+    recall = MagicMock()
+    recall.recall.return_value = []
+
+    with _mcp_client(recall=recall) as client:
+        resp = client.post(
+            "/mcp/call",
+            json={"tool_name": "memory_search", "arguments": {"query": "q", "top_k": 0}},
+        )
+        assert resp.status_code == 200
+        recall.recall.assert_called_once_with(query="q", top_k=1, threshold=0.1, strengthen=True)
+
+
+def test_memory_search_top_k_clamped_to_maximum() -> None:
+    """top_k=999 被 _bounded_int 夹取到上限 50。"""
+    recall = MagicMock()
+    recall.recall.return_value = []
+
+    with _mcp_client(recall=recall) as client:
+        resp = client.post(
+            "/mcp/call",
+            json={"tool_name": "memory_search", "arguments": {"query": "q", "top_k": 999}},
+        )
+        assert resp.status_code == 200
+        recall.recall.assert_called_once_with(query="q", top_k=50, threshold=0.1, strengthen=True)
+
+
+def test_memory_search_top_k_invalid_falls_back_to_default() -> None:
+    """top_k 为不可解析字符串时回退默认 5（非法值不污染召回参数）。"""
+    recall = MagicMock()
+    recall.recall.return_value = []
+
+    with _mcp_client(recall=recall) as client:
+        resp = client.post(
+            "/mcp/call",
+            json={"tool_name": "memory_search", "arguments": {"query": "q", "top_k": "abc"}},
+        )
+        assert resp.status_code == 200
+        recall.recall.assert_called_once_with(query="q", top_k=5, threshold=0.1, strengthen=True)

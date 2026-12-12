@@ -246,7 +246,7 @@
 外部文档库检索增强——用户上传文档 → 切块向量化 → 检索 → 增强生成。与记忆库隔离的独立 usearch 索引，作为外部知识对内部记忆的 **additive** 补充（非覆盖）。
 
 ### Phase 5.1 — 文档库地基 + 上手操作面 ✅ 已交付 (Phase 70 B1-B4)
-- `DocumentStore`/`DocumentIndexer`/`DocumentRetriever` + `/documents` 五端点（list/upload/search/ask/delete）
+- `DocumentStore`/`DocumentIndexer`/`DocumentRetriever` + `/documents` 六端点（list/status/upload/search/ask/delete）
 - 前端 `/rag` 四合一上手操作面（上传/列表/检索/问答）
 
 ### Phase 5.2 — grounding 接线进 chat ✅ 已交付 (Phase 70 B5-B8)

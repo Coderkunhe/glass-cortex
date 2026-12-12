@@ -125,7 +125,7 @@ class ChatEngine:
 
         doc_lines, doc_count, doc_tokens = self._build_doc_section(doc_chunks)
         doc_meta: dict[str, object] = {
-            "documents_count": doc_count,
+            "doc_chunks_count": doc_count,
             "documents_token_before": doc_tokens,
             "documents_token_after": doc_tokens,
         }
@@ -260,7 +260,7 @@ class ChatEngine:
 
         doc_lines, doc_count, doc_tokens = self._build_doc_section(doc_chunks)
         doc_meta: dict[str, object] = {
-            "documents_count": doc_count,
+            "doc_chunks_count": doc_count,
             "documents_token_before": doc_tokens,
             "documents_token_after": doc_tokens,
         }
