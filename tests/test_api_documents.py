@@ -91,6 +91,34 @@ def test_upload_rejects_non_utf8(tmp_path: Path) -> None:
         assert resp.status_code == 400
 
 
+def test_upload_rejects_unsupported_extension(tmp_path: Path) -> None:
+    """非文本扩展名（如 .exe）在上传读入内存前即被拒绝，返回 400。"""
+    with _doc_client(tmp_path) as client:
+        resp = client.post(
+            "/documents/upload",
+            files={"file": ("malware.exe", b"MZ\x90\x00", "application/octet-stream")},
+        )
+        assert resp.status_code == 400
+
+
+def test_upload_rejects_oversized_document(tmp_path: Path) -> None:
+    """超过大小上限的文档返回 413，避免全量读入内存的 DoS。
+
+    DocumentConfig 为 frozen dataclass，无法 ``setattr`` 字段，故 patch 掉
+    documents 模块级的 ``settings`` 引用，注入一个上限 100 字节的假配置。
+    """
+    fake_settings = MagicMock()
+    fake_settings.documents.max_upload_bytes = 100
+    fake_settings.documents.allowed_extensions = (".txt",)
+    with _doc_client(tmp_path) as client:
+        with patch("api.routers.documents.settings", fake_settings):
+            resp = client.post(
+                "/documents/upload",
+                files={"file": ("big.txt", b"x" * 1000, "text/plain")},
+            )
+        assert resp.status_code == 413
+
+
 def test_disabled_endpoints_refuse_with_503(tmp_path: Path) -> None:
     """文档库总开关关闭时，五个端点一律返回 503（功能未启用）。
 

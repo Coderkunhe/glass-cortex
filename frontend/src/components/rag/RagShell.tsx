@@ -152,8 +152,20 @@ export default function RagShell() {
       setSearchResult(
         await api.searchDocuments({
           query,
-          top_k: clamp(parseInt(searchTopK, 10) || 5, 1, 50),
-          threshold: clamp(parseFloat(searchThreshold) || 0.2, 0, 1),
+          top_k: clamp(
+            Number.isFinite(parseInt(searchTopK, 10)) ? parseInt(searchTopK, 10) : 5,
+            1,
+            50,
+          ),
+          // threshold 区分「空/非法输入（NaN → 默认 0.2）」与「合法 0（保持 0）」，
+          // 避免 parseFloat("0") || 0.2 把 0 静默篡改成 0.2（审查发现，Phase 70 收尾）。
+          threshold: clamp(
+            Number.isFinite(parseFloat(searchThreshold))
+              ? parseFloat(searchThreshold)
+              : 0.2,
+            0,
+            1,
+          ),
         }),
       );
     } catch (err) {
@@ -173,7 +185,11 @@ export default function RagShell() {
       setAskResult(
         await api.askDocuments({
           query,
-          top_k: clamp(parseInt(askTopK, 10) || 5, 1, 20),
+          top_k: clamp(
+            Number.isFinite(parseInt(askTopK, 10)) ? parseInt(askTopK, 10) : 5,
+            1,
+            20,
+          ),
         }),
       );
     } catch (err) {

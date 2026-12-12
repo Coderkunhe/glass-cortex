@@ -121,3 +121,41 @@ def test_call_document_search_disabled_returns_503() -> None:
             json={"tool_name": "document_search", "arguments": {"query": "hello"}},
         )
         assert resp.status_code == 503
+
+
+def test_memory_search_nan_threshold_falls_back_to_default() -> None:
+    """threshold 为 "nan" 字符串时回退默认 0.1，而非静默放宽到 1.0。
+
+    ``float("nan")`` 能成功解析，但 ``min(1.0, nan)`` 返回 1.0（最松阈值），
+    等价于把阈值放宽到最松——安全缺陷（Phase 71 审查发现）。
+    """
+    recall = MagicMock()
+    recall.recall.return_value = []
+
+    with _mcp_client(recall=recall) as client:
+        resp = client.post(
+            "/mcp/call",
+            json={
+                "tool_name": "memory_search",
+                "arguments": {"query": "q", "threshold": "nan"},
+            },
+        )
+        assert resp.status_code == 200
+        recall.recall.assert_called_once_with(query="q", top_k=5, threshold=0.1, strengthen=True)
+
+
+def test_memory_search_strengthen_false_string_is_honored() -> None:
+    """strengthen 传字符串 "false" 时解析为 False，而非 bool("false")==True 篡改。"""
+    recall = MagicMock()
+    recall.recall.return_value = []
+
+    with _mcp_client(recall=recall) as client:
+        resp = client.post(
+            "/mcp/call",
+            json={
+                "tool_name": "memory_search",
+                "arguments": {"query": "q", "strengthen": "false"},
+            },
+        )
+        assert resp.status_code == 200
+        recall.recall.assert_called_once_with(query="q", top_k=5, threshold=0.1, strengthen=False)

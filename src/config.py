@@ -351,6 +351,20 @@ class DocumentConfig:
     chunk_overlap: int = 50  # 相邻块重叠字符数
     search_top_k: int = 5  # 检索返回片段数
     similarity_threshold: float = 0.2  # 最低余弦相似度阈值
+    max_upload_bytes: int = 10 * 1024 * 1024  # 上传大小上限（默认 10 MiB），防全量读入内存 DoS
+    allowed_extensions: tuple[str, ...] = (  # 上传允许的文本扩展名，拒绝二进制/非文本
+        ".txt",
+        ".md",
+        ".markdown",
+        ".rst",
+        ".json",
+        ".csv",
+        ".tsv",
+        ".log",
+        ".py",
+        ".yml",
+        ".yaml",
+    )
 
 
 # ══════════════════════════════════════════════════════════════════════

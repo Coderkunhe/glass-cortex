@@ -6,6 +6,7 @@ Phase 70：首个 multipart 上传端点。文档向量走独立 usearch 索引
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
@@ -76,6 +77,20 @@ def document_library_status() -> DocumentLibraryStatus:
     return DocumentLibraryStatus(enabled=app_settings.document_library_enabled)
 
 
+def _validate_upload(filename: str) -> None:
+    """校验上传文件扩展名——拒绝非文本类型（防 upload DoS，Phase 70 审查发现）。
+
+    扩展名白名单来自 ``settings.documents.allowed_extensions``；二进制/非文本
+    文件（``.exe``/``.pdf``/``.zip`` 等）在上传读入内存前即被拒绝。
+    """
+    suffix = Path(filename).suffix.lower()
+    if suffix not in settings.documents.allowed_extensions:
+        raise HTTPException(
+            status_code=400,
+            detail=f"不支持的文件类型 {suffix or '(无扩展名)'}，仅支持文本文件",
+        )
+
+
 @router.post("/upload", response_model=DocumentUploadResponse)
 async def upload_document(
     file: UploadFile = File(...),  # noqa: B008
@@ -83,13 +98,27 @@ async def upload_document(
 ) -> DocumentUploadResponse:
     """上传一个文档（UTF-8 文本），切块 + 向量化 + 入库。"""
     _require_documents_enabled()
-    raw = await file.read()
+
+    filename = file.filename or "untitled.txt"
+    _validate_upload(filename)
+
+    # 分块读入并累计大小，超上限即 413——避免 `await file.read()` 全量读入
+    # 内存造成 DoS（Phase 70 审查发现）。
+    max_bytes = settings.documents.max_upload_bytes
+    chunks: list[bytes] = []
+    total = 0
+    while chunk := await file.read(64 * 1024):
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(status_code=413, detail=f"文档超过大小上限 {max_bytes} 字节")
+        chunks.append(chunk)
+    raw = b"".join(chunks)
+
     try:
         content = raw.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise HTTPException(status_code=400, detail="仅支持 UTF-8 编码的文本文件") from exc
 
-    filename = file.filename or "untitled.txt"
     docs = _doc_store(engines)
     indexer = DocumentIndexer(docs, get_document_index())
 

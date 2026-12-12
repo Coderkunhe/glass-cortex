@@ -178,4 +178,30 @@ describe("McpShell", () => {
     };
     expect(callBody.arguments.threshold).toBe(0);
   });
+
+  it("clamps top_k=0 to 1 instead of falling back to default 5", async () => {
+    mockFetch.mockResolvedValueOnce(toolsRes());
+    mockFetch.mockResolvedValueOnce(
+      jsonRes({ tool_name: "memory_search", count: 0, result: [] }),
+    );
+    render(<McpShell />);
+    await screen.findByRole("button", { name: "memory_search" });
+
+    fireEvent.change(screen.getByLabelText("返回条数"), {
+      target: { value: "0" },
+    });
+    fireEvent.change(screen.getByLabelText("工具查询"), {
+      target: { value: "hello" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /调用/ }));
+
+    await screen.findByText(/命中 0 条/);
+
+    // 断言 arguments.top_k 被 clamp 到 1，而非被 parseInt("0") || 5 篡改成 5
+    const options = mockFetch.mock.calls[1][1] as { body: string };
+    const callBody = JSON.parse(options.body) as {
+      arguments: { top_k: number };
+    };
+    expect(callBody.arguments.top_k).toBe(1);
+  });
 });

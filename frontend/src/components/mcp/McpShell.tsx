@@ -96,7 +96,13 @@ export default function McpShell() {
         tool_name: selectedTool,
         arguments: {
           query: q,
-          top_k: clamp(parseInt(topK, 10) || 5, 1, 50),
+          // top_k 同理：区分「空/非法输入（NaN → 默认 5）」与「合法 0（clamp 到 1）」，
+          // 避免 parseInt("0") || 5 把 0 静默篡改成 5（与 threshold 同款真值坑）。
+          top_k: clamp(
+            Number.isFinite(parseInt(topK, 10)) ? parseInt(topK, 10) : 5,
+            1,
+            50,
+          ),
           // threshold 区分「空/非法输入（NaN → 按工具默认 0.1/0.2）」与「合法 0（保持 0）」，
           // 避免 parseFloat("0") || 0.2 把 0 静默篡改成 0.2（审查发现，Phase 71 收尾）。
           threshold: clamp(

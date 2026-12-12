@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -110,13 +111,38 @@ def _bounded_int(arguments: dict[str, Any], key: str, default: int, lo: int, hi:
 
 
 def _bounded_float(arguments: dict[str, Any], key: str, default: float) -> float:
-    """提取浮点参数并夹取到 [0.0, 1.0]，非法值回退默认。"""
+    """提取浮点参数并夹取到 [0.0, 1.0]，非法/非有限值回退默认。
+
+    防呆：``float("nan")`` / ``float("inf")`` 均能成功解析，但 ``min(1.0, nan)``
+    会返回 1.0（最松阈值）——NaN 静默放宽到最松阈值是安全缺陷，须用
+    ``math.isfinite`` 显式拒绝非有限值（Phase 71 审查发现）。
+    """
     raw = arguments.get(key, default)
     try:
         value = float(raw)
     except (TypeError, ValueError):
         value = default
+    if not math.isfinite(value):
+        value = default
     return max(0.0, min(1.0, value))
+
+
+def _bounded_bool(arguments: dict[str, Any], key: str, default: bool) -> bool:
+    """提取布尔参数——区分真布尔值与字符串 "true"/"false"，非法回退默认。
+
+    防呆：``bool("false")`` 恒为 ``True``，若把字符串直接喂给 ``bool()``，
+    客户端传 ``"strengthen": "false"`` 会被静默篡改成 True（Phase 71 审查发现）。
+    """
+    raw = arguments.get(key, default)
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, str):
+        lowered = raw.strip().lower()
+        if lowered in {"true", "1", "yes", "on"}:
+            return True
+        if lowered in {"false", "0", "no", "off"}:
+            return False
+    return default
 
 
 def _call_memory_search(arguments: dict[str, Any], engines: Any) -> McpToolCallResponse:
@@ -125,7 +151,7 @@ def _call_memory_search(arguments: dict[str, Any], engines: Any) -> McpToolCallR
     query = _require_query(arguments, "memory_search")
     top_k = _bounded_int(arguments, "top_k", 5, 1, 50)
     threshold = _bounded_float(arguments, "threshold", 0.1)
-    strengthen = bool(arguments.get("strengthen", True))
+    strengthen = _bounded_bool(arguments, "strengthen", True)
 
     try:
         items = recall.recall(query=query, top_k=top_k, threshold=threshold, strengthen=strengthen)
