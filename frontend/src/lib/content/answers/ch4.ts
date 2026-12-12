@@ -409,7 +409,7 @@ GlassCortex 的 \`src/context/partition.py\` 把上下文窗口切成**四个分
 | **系统提示** (system) | ⚙️ | 刚需 | 几乎不可压——它是任务定义，压了就乱 |
 | **记忆召回** (recalled) | 🧠 | 弹性区 | 最弹——少了哪条记忆，回答差一点但不崩 |
 | **对话历史** (history) | 💬 | 缓冲区 | 次弹——老的对话先丢，新的保留 |
-| **工具定义** (tools) | 🛠️ | 固定 | 当前为 0（未接 MCP） |
+| **工具定义** (tools) | 🛠️ | 固定 | 当前为 0（Phase 71 已交付 /mcp 工具注册表，但 schema 未注入 LLM 请求） |
 
 地位不同，所以分配策略不是「四区各占 25%」。真实分配是动态的：
 
@@ -562,7 +562,7 @@ class ContextPartitions:
 1. **分区边界的 tokenizer 依赖**：要精确算「system 占 800 token」，需要模型原生 tokenizer。DeepSeek 未公开 tokenizer，\`compute_partitions\` 依赖 ChatEngine 用 \`_estimate_tokens()\` 算的 \`base_tokens\`——这是字符启发式估算，误差 10-20%。分区预算的「边界」因此是近似的，对「判断溢出」够用，对「精确到个位的预算卡控」不够。
 2. **多轮预算的连续性**：当前每轮独立计算分区。但理想情况是「第 3 轮 system 已占 800，第 4 轮 system 不变就不该重复计」——跨轮的分区预算复用（类似 K-V cache 的前缀复用）能省。但需要追踪「哪些分区跨轮稳定」，应用层目前没这个状态。
 3. **预算与质量的量化关系**：召回区给 1500 token 还是 2000 token，回答质量差多少？当前没有这个映射函数。没有它，「动态调配」就缺一个量化的优化目标——调配成什么样算「最优」？这需要离线评估：固定问题集，扫不同 recalled 预算，测回答质量曲线，找拐点。
-4. **工具定义区的预算**：当前 tools 分区恒为 0（未接 MCP）。一旦接入工具，工具 schema 会占据可观 token（一个 MCP server 的 schema 可能 500-2000 token）。多工具场景下「工具描述本身」会变成预算大户——需要工具描述的精简策略（只列调用到的工具 schema）。
+4. **工具定义区的预算**：当前 tools 分区恒为 0——Phase 71 交付了 \`/mcp/tools\` 工具注册表（memory_search / document_search 的 inputSchema），但工具 schema 尚未注入 ChatEngine 的 LLM 请求，tools 分区仍不计数。一旦把 schema 注入请求，工具定义会占据可观 token（一个 MCP server 的 schema 可能 500-2000 token）。多工具场景下「工具描述本身」会变成预算大户——需要工具描述的精简策略（只列调用到的工具 schema）。
 
 > 置信度：0.85`,
   },

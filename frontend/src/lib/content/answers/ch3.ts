@@ -1350,7 +1350,7 @@ LLM 拆解的两个常见缺陷：子任务之间内容重叠（「收集需求�
 
 \`PlanGenerator.generate_plan()\` 的输出是一个纯文本 DAG：子任务描述 + 依赖关系。它不包含 \`tool\` 字段、不分配具体工具、不感知可用工具列表。一句话：**当前的任务规划层不做工具选择**。
 
-工具选择是 LLM API 层级的事——ChatEngine 在构造 API 请求时使用 tool-use 机制，这发生在规划层之外。规划层负责「知道做什么」，工具层负责「知道用什么做」。未来将规划 DAG 的每个节点映射到具体工具调用，是 MCP（Model Context Protocol）整合目标的一部分。
+工具选择是 LLM API 层级的事——ChatEngine 在构造 API 请求时使用 tool-use 机制，这发生在规划层之外。规划层负责「知道做什么」，工具层负责「知道用什么做」。Phase 71 已交付 MCP 工具注册表与调用端点（\`api/routers/mcp.py\` 的 \`/mcp/tools\` + \`/mcp/call\`），但「规划 DAG 的每个节点映射到具体工具调用」仍未实现——那是工具感知规划的前沿方向。
 
 > 🟢 置信度: 0.85`,
     l1: `### 规划与工具选择的解耦设计
@@ -1363,7 +1363,7 @@ GlassCortex 架构中规划层和工具层是两个独立的关注点：
 | L2 任务规划 | PlanGenerator | 分解为子任务 DAG | ❌ |
 | L3 规划反思 | ReflectionEngine | 事后评估规划质量 | ❌ |
 | 执行层 | ChatEngine | 构造 LLM API 请求，含 tool-use | ✅ |
-| 工具层 | MCP Server（未来） | 注册/调用外部工具 | ✅ |
+| 工具层 | MCP 路由（已交付 \`api/routers/mcp.py\`） | 注册/调用工具（memory_search / document_search） | ✅ |
 
 #### 为什么当前规划层不涉及工具？
 
@@ -1389,7 +1389,7 @@ GlassCortex 架构中规划层和工具层是两个独立的关注点：
 
 既然工具选择在 ChatEngine 层而非规划层，一个直接的问题是：PlanGenerator 的子任务 DAG 和目标 LLM API 调用的 tool-use 序列之间，**没有任何对齐机制**。PlanGenerator 可能规划了「搜索→分析→推荐」三步，但 LLM 的一次 tool call 同时完成了搜索和分析——两者脱节。
 
-> 📌 **交叉引用**：LLM 调用过程中的 tool-use 机制详见 [q3.9 执行监控与动态重规划]；MCP 工具整合规划详见 [q7.x 工具调用与外部服务整合]。
+> 📌 **交叉引用**：LLM 调用过程中的 tool-use 机制详见 [q3.9 执行监控与动态重规划]；MCP 工具整合规划详见 [q7.x 工具调用与外部服务整合]；Phase 71 已交付的工具注册表 / 调用端点上手见 /mcp 沙盒。
 
 > 🟢 置信度: 0.82`,
     l2: `### 核心代码：工具选择的缺失
@@ -1443,14 +1443,13 @@ messages = [
 
 #### 工具注册中心
 
-未来的 \`ToolRegistry\` 在系统启动时收集所有可用工具的能力描述，进入规划 prompt：
+\`ToolRegistry\` 已交付为 \`api/routers/mcp.py\` 的 \`TOOL_REGISTRY\` 常量——Phase 71 静态注册了 memory_search / document_search 两个工具及 inputSchema。但「进入规划 prompt」仍未实现：
 
 \`\`\`
-可用工具：
-- web_search(query, time_range): 互联网搜索
-- code_interpreter(code, language): 代码执行
-- memory_retrieve(query): 记忆检索
-- ...（动态注册 × N）
+可用工具（当前 TOOL_REGISTRY 已注册）：
+- memory_search(query, top_k, threshold): 语义检索记忆库
+- document_search(query, top_k, threshold): 检索外部文档库
+- ...（未来可扩展动态注册 × N）
 
 根据子任务选择最合适的工具，在 subtask 中填入 tool 字段。
 \`\`\`
@@ -1474,7 +1473,7 @@ messages = [
 
 有工具分配后，\`PlanResult\` 可以做工具级别的验证：子任务 1 依赖子任务 2 的输出，但子任务 1 用的工具需要子任务 2 的格式——这齐了吗？这是规划层验证的新维度。
 
-> 📌 **交叉引用**：ChatEngine 的工具调用机制详见 [q3.9 执行监控与动态重规划]；MCP 工具整合整体规划详见 [q7.x 工具调用]。
+> 📌 **交叉引用**：ChatEngine 的工具调用机制详见 [q3.9 执行监控与动态重规划]；MCP 工具整合整体规划详见 [q7.x 工具调用]；Phase 71 已交付的工具注册表 / 调用端点上手见 /mcp 沙盒。
 
 > 🟢 置信度: 0.73`,
     crossChapterConnections: [
