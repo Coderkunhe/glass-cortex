@@ -104,3 +104,26 @@ def test_search_empty_index_returns_empty(tmp_path: Path) -> None:
     )
 
     assert retriever.search("anything", top_k=5, threshold=0.0) == []
+
+
+def test_search_sorts_by_similarity_not_chunk_index(tmp_path: Path) -> None:
+    """检索结果按相似度降序，而非 DB 的 chunk_index 顺序。
+
+    Phase 1000 Batch 162：修复排序契约——高相似 chunk 的 chunk_index 更大时，
+    旧实现按 `get_chunks_by_faiss_ids` 的 DB 顺序（document_id, chunk_index）返回，
+    违反 docstring「按相似度降序」。原测试 `test_search_returns_ranked_chunks`
+    因 chunk_index 0 恰好比 1 更相似而巧合通过，本测试用反向相似度对抗。
+    """
+    docs, idx = _setup(tmp_path)
+    # 查询向量贴近 chunk 1（[0,1,0,0]），而非 chunk 0（[1,0,0,0]）
+    retriever = DocumentRetriever(
+        docs, idx, embed_fn=lambda q: np.array([0.0, 1.0, 0.0, 0.0], dtype=np.float32)
+    )
+
+    results = retriever.search("moon", top_k=2, threshold=0.0)
+
+    assert len(results) == 2
+    # 高相似 chunk（chunk_index=1）应排第一，而非按 chunk_index 升序
+    assert results[0]["content"] == "goodbye moon"
+    assert results[0]["similarity"] > results[1]["similarity"]
+    assert results[1]["content"] == "hello world"

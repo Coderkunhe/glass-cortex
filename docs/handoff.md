@@ -1,6 +1,6 @@
 # 交接断点板（Handoff Board）
 
-> 最后更新: 2026-12-12 (Phase 72 Batch 4 审查收尾 · Phase 72 完成)
+> 最后更新: 2026-12-12 (Phase 1000 Batch 162 审查修复 A · faiss_id 冲突 + 检索排序 + 残留锚点)
 > **规则**：每批 commit 前更新本文件「当前断点」段。新会话首条读本文件即知断点，**无需再记接头暗号**。
 > 快速查看：`make handoff` 打印当前断点段。`make check-docs` 基线会自动浮出 `🔖 当前断点` 行（SessionStart hook 每次重启都跑 → 重启即见，无需记暗号），并在断点板落后于需求日志时告警。
 
@@ -8,25 +8,22 @@
 
 ## 🔖 当前断点（下一步直接做这个）
 
-**Phase 72 已闭环 ✅（含 Batch 4 审查收尾）** — 三批 learn 正课（B1 MCP 伏笔兑现 / B2 ch7 q7.7 / B3 ch1·ch5 RAG）+ B4 子 agent 对抗审查修复（1 🔴 事实错误 + 4 🟠 锚点漂移 + 3 🟡 文案）。tsc 0 · eslint 0 · vitest 1861。
+**Phase 1000 Batch 162 已闭环 ✅（审查修复 A）** — Phase 70/71 对抗审查的 🔴 紧急项：① `IndexManager.load()` 的 `_next_id` 恢复从 `index.size`（条目数）改为 `max(_vectors.keys()) + 1`，修复删除→重启→上传的 faiss_id 复用冲突（静默数据损坏）；② `DocumentRetriever.search()` 按相似度降序重排兑现契约；③ ch5.ts q5.1 残留 `[chat.py:66]`→`:133`（Batch 4 漏修认账）。ruff 0 · mypy 0 · pytest 1411（+2）· tsc 0 · eslint 0 · vitest 1861。含 L5 拉通（B3→B4→B162）。
 
-**下一步需用户 sign-off**——Phase 72 已完结，剩余远期 4 项待排：
-- **可执行**：C9 i18n（大）
-- **Epic（已拆解，子编号待 sign-off）**：Q2 内容准确性（Q2-1..3）· Q3 前端架构（Q3-1..4）· Q4 DevOps（Q4-1..3）
-- **遗留治理**：docs 历史层 `B[0-9]` 简写大清理（5,824 处，归 Phase 1000 Batch 162，需确认）
+**下一步 Phase 1000 Batch 163（审查修复 B）** — 🟠 安全硬化：upload 大小上限/类型校验（`documents.py:86` 全量读入内存无上限）+ `_bounded_float` 无 finite 检查（`"nan"`→threshold=1.0）+ `strengthen=bool()` 真值篡改 + 前端 topK/阈值 0 真值坑。
 
-**Phase 72 拆批**（4 批 · learn 正课独立 Phase，拆批经用户 sign-off）：
-1. Batch 1 — ch3/ch4 MCP 伏笔兑现 ✅
-2. Batch 2 — ch7 q7.7 工具调用正课 ✅
-3. Batch 3 — ch1/ch5 RAG 正课 ✅
-4. Batch 4 — 审查收尾（子 agent 对抗审查修复）✅
+**Phase 1000 Batch 164（审查修复 C）** — 🟡 打磨：测试盲区补全 + roadmap「五端点」→「六端点」+ `documents_count` 命名。
 
-- **L5 拉通**：Batch 2 已拉通并复位，Batch 3 + Batch 4 已累积 **2/2**——下一 Batch 提交前必须先执行 L5 拉通。
-- **遗留治理**：docs 历史层 `B[0-9]` 简写大清理（5,824 处，归 Phase 1000 Batch 162，需确认）。
+**I-161（待排）** — learn 正课内容 `chat.py` 行号锚点系统性 stale（q5.3/q5.4/q5.5 步骤 1/2/3 范围 + TokenLedger call_point + 端点入口），需单独一批逐行核对修复。
+
+- **L5 拉通**：B162 已拉通并复位（累积 0/2）。
+- **遗留治理**：docs 历史层 `B[0-9]` 简写大清理（5,824 处，原归 Batch 162，现顺延至 Batch 165+，需确认）。
+- **剩余远期 4 项**（Phase 72 完结后待排）：C9 i18n（大）· Q2 内容准确性 · Q3 前端架构 · Q4 DevOps。
 
 ## 📌 上一步完成
 
-- **Phase 72 Batch 4** — 审查收尾。spawn 子 agent 做对抗式跨批审查，结论 pass with fixes：1 🔴（q1.18 l2「文档片段不显示在账本上」→ 实际折叠进 recalled 区）+ 4 🟠 锚点漂移（chat.py:66→133、engine.py:95→97、document_retriever.py:42→47、q7.7 memory_search params 虚构）+ 3 🟡（chat.py:452→453、229→231、schema 措辞），全部当场核实修复。tsc 0 · eslint 0 · vitest 1861。
+- **Phase 1000 Batch 162** — 审查修复 A。`IndexManager.load()` faiss_id 复用冲突修复（`index.size`→`max(_vectors.keys())+1`）+ `DocumentRetriever.search()` 相似度降序重排 + ch5.ts q5.1 残留锚点补齐。pytest 1411（+2）· vitest 1861。含 L5 拉通（B3→B4→B162）。
+- **Phase 72 Batch 4** — 审查收尾。spawn 子 agent 做对抗式跨批审查，结论 pass with fixes：1 🔴（q1.18 l2「文档片段不显示在账本上」→ 实际折叠进 recalled 区）+ 4 🟠 锚点漂移 + 3 🟡，全部当场核实修复。tsc 0 · eslint 0 · vitest 1861。
 - **Phase 72 Batch 3** — ch1/ch5 RAG 正课。ch1 新增 q1.18（文档检索片段进入上下文组装）+ ch5 新增 q5.7（文档检索追踪与质量感知）四层正课 + chapters ch1 17→18 · ch5 6→7 + content-integrity 96→98。tsc 0 · eslint 0 · vitest 1861（零新增）。Phase 72 三批全部交付。
 - **Phase 72 Batch 2** — ch7 q7.7 工具调用正课。ch7 新增 q7.7 四层正课（工具调用透明化）+ chapters ch7 6→7 + ch3 2 处交叉引用兑现 + content-integrity 95→96。tsc 0 · eslint 0 · vitest 1861（含 L5 拉通 Batch 1→2）。
 - **Phase 72 Batch 1** — ch3/ch4 MCP 伏笔兑现。`ch3.ts` `q3.7` 5 处 + `ch4.ts` `q4.3` 2 处，把「MCP Server（未来）」「未接 MCP」「未来的 ToolRegistry」更新为引用 Phase 71 已交付的 `api/routers/mcp.py`（TOOL_REGISTRY + /mcp/tools + /mcp/call）+ /mcp 沙盒。tsc 0 · eslint 0 · vitest 1861（零新增）。

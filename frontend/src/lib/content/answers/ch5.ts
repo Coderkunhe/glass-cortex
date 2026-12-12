@@ -163,7 +163,7 @@ if not recalled:   # ← 走了这个分支
 
 #### 信号 4：API 层面的硬错误
 
-有一个场景上下文层会直接罢工：召回本身抛异常（如 FAISS 索引损坏、数据库连接失败）。这时 \`POST /chat\` 步骤 2（[chat.py:66](/api/routers/chat.py)）直接报 HTTP 500：
+有一个场景上下文层会直接罢工：召回本身抛异常（如 FAISS 索引损坏、数据库连接失败）。这时 \`POST /chat\` 步骤 2（[chat.py:133](/api/routers/chat.py)）直接报 HTTP 500：
 
 \`\`\`python
 except Exception as exc:

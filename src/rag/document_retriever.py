@@ -71,4 +71,7 @@ class DocumentRetriever:
                     "token_count": c["token_count"],
                 }
             )
+        # `get_chunks_by_faiss_ids` 按 DB 顺序（document_id, chunk_index）返回，
+        # 需按相似度降序重排，兑现 docstring「按相似度降序」契约。
+        out.sort(key=lambda item: item["similarity"], reverse=True)
         return out

@@ -131,10 +131,14 @@ class IndexManager:
 
         伴随文件 ``<path>.vecs`` 不存在时（旧格式索引），_vectors 保持为空 —
         reconstruct() 对旧格式索引抛 KeyError（优雅降级）。
+
+        _next_id 从「最大存活 faiss_id + 1」恢复，而非 ``index.size``（条目数）：
+        删除部分向量后 index.size 变小，若用 size 恢复，下次 add 会与仍存活的
+        较高 faiss_id 碰撞（usearch add_many 对已存在 key 是覆盖语义 → 静默数据损坏）。
+        无 .vecs 伴随文件的旧格式索引没有删除历史，退化为 index.size（二者相等）。
         """
         self.index = USearchIndex(ndim=self.dimension, metric_kind=MetricKind.Cos)
         self.index.load_index_from_path(path)
-        self._next_id = int(self.index.size)
 
         vecs_path = str(Path(path).with_suffix(_VECTORS_EXT))
         if Path(vecs_path).exists():
@@ -142,3 +146,8 @@ class IndexManager:
                 self._vectors = pickle.load(f)
         else:
             self._vectors.clear()
+
+        if self._vectors:
+            self._next_id = max(self._vectors.keys()) + 1
+        else:
+            self._next_id = int(self.index.size)
