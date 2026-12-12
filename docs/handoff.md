@@ -1,6 +1,6 @@
 # 交接断点板（Handoff Board）
 
-> 最后更新: 2026-12-12 (Phase 72 Batch 1 ch3/ch4 MCP 伏笔兑现 · learn 正课启动)
+> 最后更新: 2026-12-12 (Phase 72 Batch 2 ch7 q7.7 工具调用正课 · learn 正课 MCP 支柱闭环)
 > **规则**：每批 commit 前更新本文件「当前断点」段。新会话首条读本文件即知断点，**无需再记接头暗号**。
 > 快速查看：`make handoff` 打印当前断点段。`make check-docs` 基线会自动浮出 `🔖 当前断点` 行（SessionStart hook 每次重启都跑 → 重启即见，无需记暗号），并在断点板落后于需求日志时告警。
 
@@ -8,21 +8,21 @@
 
 ## 🔖 当前断点（下一步直接做这个）
 
-**Phase 72 Batch 1 已闭环 ✅（ch3/ch4 MCP 伏笔兑现）** — `ch3.ts` `q3.7`（工具选择）5 处 + `ch4.ts` `q4.3`（Token 预算四区）2 处，把「MCP Server（未来）」「未接 MCP」「未来的 ToolRegistry」更新为引用 Phase 71 已交付的 `api/routers/mcp.py` + /mcp 沙盒。tsc 0 · eslint 0 · vitest 1861（零新增）。
+**Phase 72 Batch 2 已闭环 ✅（ch7 q7.7 工具调用正课）** — ch7 新增 q7.7「工具调用与外部服务整合」四层正课（l0 一句话 / l1 开放厨房类比 / l2 TOOL_REGISTRY·tool_calls 代码 / l3 MCP 协议 vs 自研）+ chapters ch7 6→7 + ch3 2 处交叉引用 [q7.x 工具调用]→[q7.7] 兑现 + content-integrity 95→96。tsc 0 · eslint 0 · vitest 1861。含 L5 拉通（Batch 1→2）。
 
-**Phase 71 完成 ✅（用户 sign-off 确认）** — MCP 工具调用透明化三连批闭环：后端工具注册表（B1）→ 前端沙盒上手（B2）→ 管线工具调用决策链（B3）+ 审查收尾修复（B4）。用户已批准进入 Phase 72。
+**下一步 Phase 72 Batch 3 — ch1/ch5 RAG 正课**（learn 正课独立 Phase）。
 
-**下一步 Phase 72 Batch 2 — ch7 q7.x 工具调用正课 + ch1/ch5 RAG 正课**（learn 正课独立 Phase）。
-
-**Phase 72 拆批**（2 批 · learn 正课独立 Phase）：
+**Phase 72 拆批**（3 批 · learn 正课独立 Phase，拆批经用户 sign-off）：
 1. Batch 1 — ch3/ch4 MCP 伏笔兑现 ✅
-2. Batch 2 — ch7 q7.x 工具调用正课 + ch1/ch5 RAG 正课
+2. Batch 2 — ch7 q7.7 工具调用正课 ✅
+3. Batch 3 — ch1/ch5 RAG 正课
 
-- **L5 拉通**：Phase 72 Batch 1 累积 1/2（下一批提交前触发拉通）。
+- **L5 拉通**：Batch 2 已拉通并复位（累积 0/2）。
 - **遗留治理**：docs 历史层 `B[0-9]` 简写大清理（5,824 处，归 Phase 1000 Batch 162，需确认）。
 
 ## 📌 上一步完成
 
+- **Phase 72 Batch 2** — ch7 q7.7 工具调用正课。ch7 新增 q7.7 四层正课（工具调用透明化）+ chapters ch7 6→7 + ch3 2 处交叉引用兑现 + content-integrity 95→96。tsc 0 · eslint 0 · vitest 1861（含 L5 拉通 Batch 1→2）。
 - **Phase 72 Batch 1** — ch3/ch4 MCP 伏笔兑现。`ch3.ts` `q3.7` 5 处 + `ch4.ts` `q4.3` 2 处，把「MCP Server（未来）」「未接 MCP」「未来的 ToolRegistry」更新为引用 Phase 71 已交付的 `api/routers/mcp.py`（TOOL_REGISTRY + /mcp/tools + /mcp/call）+ /mcp 沙盒。tsc 0 · eslint 0 · vitest 1861（零新增）。
 - **Phase 71 Batch 4** — 审查收尾。`McpShell.tsx` threshold 构造改用 `Number.isFinite`（修 0 篡改 + memory_search 默认阈值契约漂移）+ `McpShell.test.tsx` threshold=0 防回归 + `test_stream.py` 流式 done 合并 tool_calls 断言。make check 1409（+1）· vitest 1861（+1）。
 - **Phase 71 Batch 3** — R16 工具调用决策链。`chat.py` 埋点 `tool_calls` 决策链（memory_search=recall + document_search=rag_grounding）+ `ProcessDrawer` R16 分节。make check 1408（+2）· vitest 1860（+3）· check-theme 8 路由 0 errors。含 L5 拉通（Batch 2→3）。

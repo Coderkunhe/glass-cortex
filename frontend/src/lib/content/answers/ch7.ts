@@ -894,4 +894,140 @@ info 提示用于不需要用户焦虑的信息提示（API key 缺失是配置�
 
 > 置信度：0.90`,
   },
+  {
+    id: "q7.7",
+    question: '工具调用与外部服务整合：MCP 结构如何让管线内的工具调用透明化？',
+    chapter: "ch7",
+    chapterTitle: "第 7 章：透明化设计",
+    priority: "P2",
+    confidence: { l0: 0.9, l1: 0.88, l2: 0.92, l3: 0.8 },
+    overallConfidence: 0.8,
+    l0: '工具调用透明化是「透明化设计」在工具场景的落地——把管线内已发生的两个工具调用（memory_search 记忆召回、document_search 文档检索）用 MCP 工具视角显式标注：工具注册表回答「系统有哪些工具、各要什么参数」，工具调用决策链回答「这次请求依次调了哪些工具、各自命中多少」。让用户感知系统不是黑盒生成，而是先查记忆、再查文档、最后综合。',
+    l1: `你走进一家开放厨房餐厅。墙上挂着一张「厨具清单」：炒锅——快炒、要食材+火候；蒸笼——蒸煮、要食材+时长。你点了一道「蒜蓉蒸虾」，后厨出菜时递来一张「出菜记录」：用了蒸笼（出虾 8 只）+ 炒锅（出蒜蓉酱 1 份）。你不需要钻进后厨看厨师怎么颠勺（那是 LLM 黑盒推理），但你清楚地看到「这道菜用了哪些工具、各自产出多少」。
+
+工具调用透明化做的正是同一件事。GlassCortex 的管线内其实早就固定调用两个「工具」——记忆召回和文档检索——但过去它们是隐性步骤，用户看不到。Phase 71 把它们用 MCP 工具视角显式标注出来：
+
+### 三层结构
+
+| 层 | 组件 | 回答的问题 |
+|----|------|-----------|
+| 工具注册表 | \`TOOL_REGISTRY\`（\`api/routers/mcp.py\`） | 「系统有哪些工具、各要什么参数」 |
+| 工具调用端点 | \`POST /mcp/call\` | 「手动触发某个工具会返回什么」 |
+| 工具调用决策链 | chat.py 的 \`api_trace["tool_calls"]\` | 「这次请求自动调了哪些工具、命中多少」 |
+
+### 两个工具
+
+- **memory_search**：语义检索记忆库——查与查询相关的对话轮次与结构化事实。
+- **document_search**：检索用户上传的外部文档库——返回相关文档切块（文档库未开启时返回 503 禁用）。
+
+### 关键：透明化的是「决策链」，不是「黑盒推理」
+
+工具调用透明化不碰 LLM 推理本身（那仍是黑盒）。它透明化的是皮层这一层——「管线内哪一步调了哪个工具、命中多少」。这正对齐 GlassCortex 的项目边界：不越界做基模推理透明化，只透明化皮层每一层的运行过程。上手操作面是 /mcp 沙盒——左栏看工具注册表、右栏手动触发调用看原始结果。
+
+> 🟢 置信度: 0.88`,
+    l2: `### 工具注册表：\`TOOL_REGISTRY\`
+
+\`\`\`python
+# api/routers/mcp.py — 静态注册 2 个工具
+TOOL_REGISTRY: list[McpToolInfo] = [
+    McpToolInfo(
+        name="memory_search",
+        description="语义检索用户的记忆库——查找与查询相关的对话轮次与结构化事实。",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "语义检索查询文本"},
+                "top_k": {"type": "integer", "default": 5},
+                "threshold": {"type": "number", "default": 0.1},
+                "strengthen": {"type": "boolean", "default": True},
+            },
+            "required": ["query"],
+        },
+    ),
+    McpToolInfo(
+        name="document_search",
+        description="检索用户上传的外部文档库——返回与查询相关的文档切块。",
+        inputSchema={  # 同构，threshold 默认 0.2
+            "type": "object",
+            "properties": {
+                "query": {"type": "string"},
+                "top_k": {"type": "integer", "default": 5},
+                "threshold": {"type": "number", "default": 0.2},
+            },
+            "required": ["query"],
+        },
+    ),
+]
+\`\`\`
+
+两个工具共享同一 schema 形状：query 必填 + top_k/threshold 可选。这刻意对齐 MCP 协议的工具定义格式——让「MCP 结构」这个概念在零 \`mcp\` 依赖的前提下被教会。
+
+### 工具调用端点：\`/mcp/tools\` + \`/mcp/call\`
+
+\`\`\`python
+@router.get("/tools", response_model=list[McpToolInfo])
+def list_tools() -> list[McpToolInfo]:
+    """返回 MCP 工具注册表——服务端暴露的工具清单及 JSON Schema。"""
+    return TOOL_REGISTRY
+
+@router.post("/call", response_model=McpToolCallResponse)
+def call_tool(body: McpToolCallRequest, engines=EnginesDep):
+    """调用指定工具——内部路由到记忆召回或文档检索。"""
+    if body.tool_name == "memory_search":
+        return _call_memory_search(body.arguments, engines)
+    if body.tool_name == "document_search":
+        return _call_document_search(body.arguments, engines)
+    raise HTTPException(status_code=404, detail=f"未知工具: {body.tool_name}")
+\`\`\`
+
+底层封装既有能力，零新检索逻辑：memory_search → \`RecallEngine.recall()\`、document_search → \`DocumentRetriever.search()\`。工具参数宽松校验——仅 query 必填（422），top_k/threshold 边界夹取（非法值回退默认）。
+
+### 工具调用决策链：chat.py 埋点
+
+\`\`\`python
+# api/routers/chat.py — R16 工具调用决策链
+_tool_calls: list[dict[str, Any]] = [
+    {"tool": "memory_search", "invoked": True,
+     "result_count": _recall_count,  # 预算降级缩减前的原始命中数
+     "params": {"top_k": ..., "threshold": ...}},
+]
+if rag_grounding_enabled:
+    _tool_calls.append({"tool": "document_search", "invoked": True, ...})
+else:
+    _tool_calls.append({"tool": "document_search", "invoked": False, "result_count": 0})
+# 注入 api_trace["tool_calls"]（非流式 + 流式 done 事件三处）
+\`\`\`
+
+两个关键设计：
+
+1. **memory_search 记录降级前的原始命中数**：\`_recall_count\` 在上下文预算降级（步骤 2.5）之前记录，决策链反映工具真实返回；降级是独立的 R13 分节，不混进工具决策链。
+2. **document_search 未启用时 \`invoked=False + result_count=0\`**：不携带 top_k/threshold（避免 None 序列化），前端据此渲染「未调用」态。
+
+### 前端渲染：ProcessDrawer R16 分节
+
+ProcessDrawer 的「工具调用决策链」分节，每个工具一张卡片：tool name + 命中数/未调用 + description + Top-K/阈值。与 R14「文档 grounding」分节同模板，\`getExtra\` 读可选字段优雅降级——旧响应无 \`tool_calls\` 键时分节自动隐藏。
+
+> 🟢 置信度: 0.92`,
+    l3: `### MCP 协议 vs 自研轻量结构
+
+真正的 **MCP（Model Context Protocol）** 是 Anthropic 2024 年提出的开放协议，定义 LLM 应用与外部工具/数据源之间的标准接口——\`tools/list\` 暴露工具、\`tools/call\` 调用工具。GlassCortex 选择**自研轻量结构**而非接入 \`mcp\` 包，原因是：教学目标是「MCP 结构 + 过程」，不是「生产级 MCP 集成」；且 Python 3.14 前沿，\`mcp\` 包兼容性未验证。自研结构（\`TOOL_REGISTRY\` + \`/mcp/tools\` + \`/mcp/call\`）命名对齐 MCP 协议 tool schema，足以教会核心概念且可控可复现。
+
+### 两条演进路径
+
+1. **真外接工具**：接 Postman（API 调试）、GitHub（代码检索）等真实 MCP server，让工具注册表从「静态 2 工具」变成「动态 N 工具」。
+2. **工具 schema 注入 LLM 请求**：当前 \`tool_calls\` 是「管线内记录」，工具 schema 尚未进入 ChatEngine 的 LLM API 请求（tools 分区仍为 0）。下一步是把 \`TOOL_REGISTRY\` 的 inputSchema 注入请求的 \`tools\` 参数，让 LLM 通过 \`tool_choice\` 自己决定调哪个工具——这是从「透明化工具调用」到「真正的 LLM 工具调用」的跨越。
+
+### 未解决的问题
+
+1. **工具选择的归属**：规划层（PlanGenerator）还是执行层（ChatEngine）做工具选择？q3.7 的结论是「当前规划层不做、ChatEngine 层做」，但规划 DAG 与工具调用仍未对齐——「知道做什么」和「知道用什么做」之间存在裂缝。
+2. **工具 schema 的 token 成本**：一旦 schema 注入请求，工具定义会成为 token 预算大户（q4.3 的 tools 分区）——一个 MCP server 的 schema 可能 500-2000 token，多工具场景下需要「只列调用到的工具」的精简策略。
+3. **工具调用历史的学习**：q2.15 提出「这个工具上次对这个类型的问题效果如何」——工具调用的成败应该回流到记忆，指导后续工具选择。当前工具调用决策链只记录「调用 + 命中」，不记录「调用效果是否好」。
+
+> 🟢 置信度: 0.80`,
+    crossChapterConnections: [
+      { questionId: "q3.7", type: "extension", relationship: "工具选择的归属——规划层 vs 执行层。q3.7 讲「规划层不做工具选择」，q7.7 讲「工具层已交付注册表 + 调用」，两者共同构成「知道做什么」与「知道用什么做」的分层" },
+      { questionId: "q4.3", type: "application", relationship: "工具 schema 一旦注入 LLM 请求，就落入 q4.3 的 tools 分区——工具定义从 0 变成 token 预算大户，需要精简策略" },
+      { questionId: "q5.6", type: "extension", relationship: "tool_calls 决策链是全链路追踪（q5.6）的一环——工具调用事件与意图分类、召回、生成排在同一条时间线上" },
+    ],
+  },
 ];

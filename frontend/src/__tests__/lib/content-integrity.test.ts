@@ -1,8 +1,8 @@
 /**
- * Content data 完整性校验 — 95 问答数据结构验证。
+ * Content data 完整性校验 — 96 问答数据结构验证。
  *
  * 验证规则：
- * 1. 总题数 = 95 (17+27+17+10+6+6+6+6)
+ * 1. 总题数 = 96 (17+27+17+10+6+6+7+6)
  * 2. 无重复 ID
  * 3. ID 前缀匹配所属章节 (qN.x → chN)
  * 4. chapter.questionCount 与实际题数一致
@@ -26,13 +26,13 @@ const VALID_PRIORITIES: PriorityTier[] = ["P0", "P1", "P2", "P3"];
 
 describe("Content data integrity", () => {
   // ── 1. 总数 ──
-  it("has 95 total questions", () => {
-    expect(ALL_ANSWERS).toHaveLength(95);
+  it("has 96 total questions", () => {
+    expect(ALL_ANSWERS).toHaveLength(96);
   });
 
-  it("chapter question counts sum to 95", () => {
+  it("chapter question counts sum to 96", () => {
     const total = getChapters().reduce((s, c) => s + c.questionCount, 0);
-    expect(total).toBe(95);
+    expect(total).toBe(96);
   });
 
   // ── 2. 唯一 ID ──
@@ -181,7 +181,7 @@ describe("Content data integrity", () => {
       ch4: 10,
       ch5: 6,
       ch6: 6,
-      ch7: 6,
+      ch7: 7,
       ch8: 6,
     };
     for (const [chId, expected] of Object.entries(expectedDistribution)) {
@@ -192,9 +192,9 @@ describe("Content data integrity", () => {
   });
 
   // ── 额外：completed + placeholder = total ──
-  it("completed + placeholder = 93", () => {
+  it("completed + placeholder = 96", () => {
     const completed = ALL_ANSWERS.filter((a) => a.l0 !== "").length;
     const stubs = ALL_ANSWERS.filter((a) => a.l0 === "").length;
-    expect(completed + stubs).toBe(95);
+    expect(completed + stubs).toBe(96);
   });
 });

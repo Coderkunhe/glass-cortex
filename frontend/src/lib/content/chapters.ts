@@ -73,8 +73,8 @@ export const CHAPTERS: Chapter[] = [
     englishTitle: "Transparency Design",
     coreQuestion: "透明给谁看？不同观众需要看到的东西完全不同。",
     icon: "RiEyeLine",
-    questionCount: 6,
-    answeredCount: 6,
+    questionCount: 7,
+    answeredCount: 7,
   },
   {
     id: "ch8",
