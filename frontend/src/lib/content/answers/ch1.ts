@@ -3091,4 +3091,139 @@ GlassCortex 当前只做了格式转换（SQLite → 字符串），没有身份
 **相关 Lab**：在 Lab 的"数据"Tab 中，记忆浏览面板展示了 SQLite 中存储的原始对话记录——你可以观察记忆从持久化存储到上下文注入前的原始形态。`,
     labLinks: [{ tab: "data", label: "记忆浏览与存储格式" }],
   },
+  // ── q1.18 — 文档检索片段如何进入上下文组装 ──
+  {
+    id: "q1.18",
+    question: "外部文档检索的片段如何进入上下文组装？和记忆召回走同一条路吗？",
+    chapter: "ch1",
+    chapterTitle: "第 1 章：上下文工程",
+    priority: "P2",
+    confidence: { l0: 0.88, l1: 0.84, l2: 0.80, l3: 0.74 },
+    overallConfidence: 0.74,
+    l0: 'GlassCortex 里，外部文档检索片段（\`doc_chunks\`）和记忆召回**不是同一条路**。记忆召回走 \`RecallEngine.recall()\` → \`simulate_overflow()\`，超窗会被裁剪；文档片段走 \`DocumentRetriever.search()\` → \`ChatEngine._build_doc_section()\`，**top_k 有界、v1 不做溢出裁剪**。两者在 \`_build_system_prompt()\` 汇合：记忆是 \`## 对话记忆\`/\`## 已知事实\`，文档是 \`## 文档片段\`（每行 \`[文档名#片段号] 内容\`），并追加"标注来源"的指令。核心结论：文档片段是上下文组装里一条**绕过溢出裁剪的旁路**——它被记账（计入 \`total_estimated_tokens\`）但不被约束（可能把总 token 顶穿窗口上限）。',
+    l1: `你去图书馆查资料写报告。你脑子里已经记着一些笔记（记忆召回），又从借来的书里复印了三页关键段落（文档检索）。写报告时，脑内笔记要"筛选"——记太多会乱，你会丢掉次要的（溢出裁剪）；但那三页复印件**直接夹进报告**，不会因为"桌面放不下"而被扔进废纸篓——因为复印页数是你自己定的，最多就那几页。
+
+这就是 GlassCortex 里文档片段进上下文的方式——**它绕过记忆的溢出筛选，直接夹进系统提示**。
+
+### 两条不同的路
+
+| 阶段 | 记忆召回 | 文档检索 |
+|------|---------|---------|
+| 入口 | \`RecallEngine.recall()\`（[recall.py:42](/src/memory/recall.py)） | \`DocumentRetriever.search()\`（[document_retriever.py](/src/rag/document_retriever.py)） |
+| 过滤 | 去重 → MMR → 阈值截断 | 仅 \`similarity_threshold\`（默认 0.2） |
+| 容量约束 | \`simulate_overflow()\` 裁剪 | **无裁剪**（top_k 有界） |
+| 注入 | \`## 对话记忆\` / \`## 已知事实\` | \`## 文档片段\` |
+
+### 汇合点：_build_system_prompt()
+
+\`ChatEngine._build_system_prompt()\`（[engine.py:111](/src/chat/engine.py)）是两者唯一交汇的地方。它先调用 \`_build_doc_section()\`（[engine.py:91](/src/chat/engine.py)）把文档片段格式化：
+
+\`\`\`
+## 文档片段
+[产品手册#3] 设备支持 802.11ax，需 2.4GHz 频段...
+[产品手册#7] 固件升级路径：设置 → 关于 → 检查更新...
+\`\`\`
+
+每行 \`[文档名#片段号] 内容\`——片段号是切块时的 \`chunk_index\`，不是页码。随后它把这段拼进 system prompt，并在 \`closing\` 指令里追加一句：
+
+\`\`\`
+此外，以下是用户上传文档中检索到的相关片段。
+回答时若与问题相关，可基于这些片段作答，并在相关处标注来源 [文档名#片段号]。
+\`\`\`
+
+这句"标注来源"指令让模型在引用文档内容时带上 \`[文档名#片段号]\`，这是文档片段和记忆的另一个区别——记忆只是"参考"，文档明确要求"溯源"。
+
+### 为什么文档片段不裁剪
+
+\`_build_doc_section()\` 的注释写得很直白（[engine.py:95](/src/chat/engine.py)）：
+
+\`\`\`
+Phase 70 Batch 5：v1 不对文档片段做溢出裁剪（top_k 有界），
+故 documents_token_before == documents_token_after。
+\`\`\`
+
+\`search_top_k\` 默认 5（[config.py:352](/src/config.py)）——检索最多返回 5 块。开发者的判断是：数量有界，就不用再裁剪了。但这留下一个隐患（见 l2）。
+
+\`\`\`mermaid
+%% title: 图：记忆召回 vs 文档检索——两条路进上下文
+flowchart LR
+    subgraph 记忆路["🧠 记忆召回（受裁剪）"]
+        REC["RecallEngine.recall()"] --> DEDUP["去重/MMR/截断"] --> OVF{"simulate_overflow()<br/>超窗裁剪"}
+    end
+    subgraph 文档路["📄 文档检索（不受裁剪）"]
+        DRET["DocumentRetriever.search()"] --> THRESH["相似度 ≥ 0.2 过滤"] --> DOCSEC["_build_doc_section()<br/>## 文档片段"]
+    end
+    OVF -->|"裁剪后"| BUILD["_build_system_prompt()<br/>组装 system prompt"]
+    DOCSEC -->|"直接注入"| BUILD
+    BUILD --> PROMPT["最终 Prompt<br/>对话记忆 + 已知事实 + 文档片段"]
+    style REC fill:#e2e8f0,stroke:#64748b
+    style OVF fill:#fca5a5,stroke:#dc2626
+    style DRET fill:#e2e8f0,stroke:#64748b
+    style DOCSEC fill:#bbf7d0,stroke:#16a34a
+    style PROMPT fill:#bfdbfe,stroke:#3b82f6
+\`\`\`
+
+> 置信度：0.84`,
+    l2: `### 深入：文档片段的记账与"顶穿窗口"风险
+
+\`generate()\` 在组装完后统一算总 token（[engine.py:414](/src/chat/engine.py)）：
+
+\`\`\`python
+context_meta["total_estimated_tokens"] = (
+    base_tokens
+    + memories_token_before      # 溢出前的记忆 token
+    - dropped_token_sum          # 溢出裁剪掉的
+    + user_tokens
+    + documents_token_after      # ← 文档片段 token 直接加上
+)
+\`\`\`
+
+注意文档片段是**加在溢出决策之后**的。\`simulate_overflow()\` 只看 \`recalled\`（记忆），它决定"窗口装不装得下记忆"时，**根本不知道后面还有文档片段要进来**。于是可能出现：
+
+| 场景 | 结果 |
+|------|------|
+| 记忆 + 文档都在窗口内 | \`total_estimated_tokens\` < \`window_size\`，正常 |
+| 记忆超窗、被裁剪后腾出空间 | 裁剪的是记忆，文档片段原样保留——**文档挤掉了记忆** |
+| 记忆刚好占满、文档再叠加 | \`total_estimated_tokens\` **超过** \`window_size\`——顶穿窗口 |
+
+\`search_top_k = 5\` 只限制片段**数量**，不限制单块**长度**。如果 \`chunk_size\` 配置得很大（\`DocumentConfig\` 里可调），5 块长片段可能吃掉上千 token，把记忆挤出窗口。这是"top_k 有界所以不裁剪"判断的一个盲区。
+
+### 分区模型的第五个来源
+
+上下文分区 \`compute_partitions()\`（[partition.py:47](/src/context/partition.py)）定义了四个区：system / recalled / history / tools。文档片段**不属于任何一区**——它是 Phase 70 才加入的"第五来源"，分区模型没有为它开新格子。
+
+这意味着：前端的分区可视化面板（ContextPartitions）展示四区时，**看不到文档片段占了多少**。\`documents_token_after\` 存在于 \`ContextMeta\` 里，但没有映射到分区视图。如果你在上下文 Lab 里看四区占比，文档片段是"隐身"的——它实际占着窗口，却不显示在账本上。
+
+### 为什么文档片段值得被特殊对待
+
+文档片段和记忆有三个本质不同，决定了它不该和记忆共用一套容量策略：
+
+1. **来源可信度不同**：记忆是"AI 猜你之前说过什么"，文档是"用户亲手传的原文"——文档片段不该被 \`simulate_overflow()\` 静默丢弃。
+2. **引用义务不同**：记忆只需"参考"，文档要求"标注来源"（closing 指令）。丢掉文档片段 = 丢掉可溯源的证据。
+3. **长度分布不同**：记忆是短句，文档切块可能是整段技术说明——单块 token 波动远大于记忆。
+
+所以"文档片段不裁剪"本身是合理的工程判断，但应该补一个**独立的上限**（比如 \`documents_max_tokens\`），而不是让它和记忆挤同一个窗口却没有自己的预算线。
+
+> 置信度：0.80`,
+    l3: `### 当前行业实践
+
+**LangChain 的 RAG 上下文组装**把检索到的文档片段和系统提示分开处理：\`Retriever\` 返回 \`Document\` 列表，\`ChatPromptTemplate\` 通过 \`context\` 变量把它们拼进 prompt，通常在用户问题之前、系统指令之后。但它同样默认"检索即注入"——没有内置的容量裁剪，除非你手动加 \`StuffDocumentsChain\` 或 \`MapReduceDocumentsChain\` 控制注入方式。
+
+**Anthropic 的 Contextual Retrieval**（2024）走得更细：它在**写入阶段**就给每个文档切块生成一段"为什么这块会被检索到"的上下文说明，检索时把这段说明和切块一起注入。这解决的是"文档片段进了上下文但模型不知道它为什么相关"的问题——本质是给文档片段增加**来源语义**，而不是只管容量。
+
+**带引用（Citation）的 RAG**（如 Perplexity、OpenAI 的 file search）把"标注来源"从 prompt 指令升级为**结构化输出**：模型不仅引用片段，还输出 \`citation\` 对象（片段 ID + 起止位置），前端据此渲染可点击的脚注。GlassCortex 目前只做了 prompt 层"标注来源"的软约束，没有结构化 citation。
+
+### GlassCortex 的缺口与路径
+
+当前"文档片段绕过裁剪"留下三个具体缺口：
+
+1. **无独立预算**：文档片段和记忆共享窗口，但没有自己的 \`documents_max_tokens\` 上限，可能顶穿窗口。改进：在 \`DocumentConfig\` 增加 \`max_tokens\`，\`_build_doc_section()\` 超限时按相似度降序截断。
+2. **分区模型无文档区**：\`ContextPartitions\` 四区看不到文档片段。改进：把 \`documents_token_after\` 映射为一个新的 \`documents\` 分区（或并入 \`recalled\` 区并标注来源）。
+3. **软溯源 vs 硬引用**：\`[文档名#片段号]\` 依赖模型自觉遵守，可能漏标。改进：像 citation 一样，让模型输出结构化引用，前端渲染脚注。
+
+一个更深的追问：**文档片段该在溢出决策之前还是之后进入？** 现在它在"之后"（先裁记忆、再拼文档），语义上是"文档优先于记忆"。如果反过来——先放文档、再裁记忆——则变成"记忆优先"。两者没有绝对对错，取决于产品想让 AI 更信"用户上传的原文"还是"AI 自己记住的过去"。这本身是一个产品决策，不是纯技术决策。
+
+> 置信度：0.74`,
+    labLinks: [{ tab: "pipeline", label: "文档 grounding 追踪" }],
+  },
 ];

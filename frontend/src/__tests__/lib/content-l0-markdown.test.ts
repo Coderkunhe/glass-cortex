@@ -64,7 +64,7 @@ describe("L0 摘要 markdown 渲染（B148 回归守卫）", () => {
     expect(bad, bad.join("\n")).toEqual([]);
   });
 
-  it("全部 95 答案 l0 渲染不抛异常（含纯文本 l0）", () => {
+  it("全部答案 l0 渲染不抛异常（含纯文本 l0）", () => {
     for (const a of ALL_ANSWERS) {
       expect(() => renderMarkdownSegmented(a.l0)).not.toThrow();
     }

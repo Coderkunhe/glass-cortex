@@ -18,16 +18,16 @@ describe("getChapters", () => {
     }
   });
 
-  it("ch1 has 17 questions", () => {
+  it("ch1 has 18 questions", () => {
     const ch = getChapters().find((c) => c.id === "ch1");
-    expect(ch?.questionCount).toBe(17);
+    expect(ch?.questionCount).toBe(18);
   });
 });
 
 describe("getQuestionsByChapter", () => {
   it("filters by chapter id", () => {
     const ch1 = getQuestionsByChapter("ch1");
-    expect(ch1).toHaveLength(17);
+    expect(ch1).toHaveLength(18);
     expect(ch1.every((q) => q.chapter === "ch1")).toBe(true);
   });
 

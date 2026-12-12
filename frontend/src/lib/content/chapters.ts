@@ -13,8 +13,8 @@ export const CHAPTERS: Chapter[] = [
     englishTitle: "Context Engineering",
     coreQuestion: "有限上下文窗口里塞什么、怎么塞、塞不下怎么办？",
     icon: "RiDashboardLine",
-    questionCount: 17,
-    answeredCount: 17,
+    questionCount: 18,
+    answeredCount: 18,
   },
   {
     id: "ch2",
@@ -53,8 +53,8 @@ export const CHAPTERS: Chapter[] = [
     englishTitle: "Inter-Layer Interaction",
     coreQuestion: "四大支柱之间的接口、时序、反馈循环如何建模？",
     icon: "RiGitMergeLine",
-    questionCount: 6,
-    answeredCount: 6,
+    questionCount: 7,
+    answeredCount: 7,
   },
   {
     id: "ch6",

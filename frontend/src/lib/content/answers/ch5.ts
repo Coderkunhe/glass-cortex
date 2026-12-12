@@ -1031,4 +1031,116 @@ gantt
 
 > 置信度：0.75`,
   },
+  // ── q5.7 — 文档检索的追踪与质量感知 ──
+  {
+    id: "q5.7",
+    question: "文档检索的追踪与质量感知：检索结果跨层流转时，谁在记录、谁在把关？",
+    chapter: "ch5",
+    chapterTitle: "第 5 章：层间交互",
+    priority: "P2",
+    confidence: { l0: 0.88, l1: 0.84, l2: 0.80, l3: 0.74 },
+    overallConfidence: 0.74,
+    l0: '文档检索的追踪是**"有记录、无在线把关"**。\`api/routers/chat.py\` 步骤 2.6（[chat.py:193](/api/routers/chat.py)）生成 \`_rag_grounding_trace\`——含 \`retrieved\`/\`top_k\`/\`threshold\` 和每条来源的 \`similarity\`——随 \`api_trace["rag_grounding"]\` 传到前端 ProcessDrawer R14 分节。质量"把关"目前只有一道**静态阈值**（\`similarity_threshold=0.2\` 过滤低分块），没有在线的相关性/忠实度自检；真正的质量验证靠 \`make check-grounding\` 离线工具。另一个关键差异：文档检索是**尽力而为**（失败→空块+warning，不阻塞），而记忆召回是**硬阻断**（失败→HTTP 500）。',
+    l1: `你请了一位研究员帮你查资料写报告。研究员有两种查法：查你"内部资料库"（记忆召回）时，如果资料库的门锁坏了，研究员直接停下来说"干不了"（硬阻断）。查"外部图书馆"（文档检索）时，如果图书馆没开门，研究员说"这次没查到，我凭自己的知识先写"（尽力而为）。
+
+但问题来了：研究员查完外部图书馆后，你怎么知道他查得怎么样？他给你一张小纸条——"检索了 5 本、阈值 0.2、命中了 3 段"，每段标了"相关度 0.73"。这张纸条就是 \`rag_grounding_trace\`。它能告诉你**查到了什么**，但不能告诉你**查得对不对**——相关度 0.73 的段落，可能是"语义接近但实际无关"的噪音。
+
+### 一次文档检索的跨层旅程
+
+文档检索一条链路穿过五个层，每一层都在 trace 上留一笔：
+
+| 层 | 组件 | 记录什么 |
+|----|------|---------|
+| 存储层 | \`DocumentStore\`（[document_store.py](/src/rag/document_store.py)） | 文档 + 切块（SQLite） |
+| 索引层 | \`get_document_index()\`（[document_index.py](/src/rag/document_index.py)） | usearch 向量索引 |
+| 检索层 | \`DocumentRetriever.search()\`（[document_retriever.py](/src/rag/document_retriever.py)） | top_k 命中 + similarity |
+| 接线层 | chat.py 步骤 2.6（[chat.py:193](/api/routers/chat.py)） | \`_rag_grounding_trace\` 汇总 |
+| 展示层 | ProcessDrawer R14（前端） | 「文档 grounding」分节可视化 |
+
+### _rag_grounding_trace 长什么样
+
+\`\`\`python
+_rag_grounding_trace = {
+    "enabled": True,
+    "retrieved": 3,              # 命中了几段
+    "top_k": 5,                  # 最多检索 5 段
+    "threshold": 0.2,            # 相似度阈值
+    "sources": [
+        {"document_name": "产品手册.pdf", "chunk_index": 3, "similarity": 0.73},
+        {"document_name": "产品手册.pdf", "chunk_index": 7, "similarity": 0.51},
+    ],
+}
+\`\`\`
+
+这份 trace 随 \`api_trace["rag_grounding"]\` 返回（[chat.py:452](/api/routers/chat.py)），前端 ProcessDrawer 的 R14 分节把它渲染出来——你可以在聊天过程抽屉里看到"这一轮检索了哪些文档、每段相关度多少"。
+
+\`\`\`mermaid
+%% title: 图：文档检索跨层流转与 trace 汇流
+flowchart LR
+    STORE["存储层<br/>DocumentStore"] --> INDEX["索引层<br/>usearch 索引"]
+    INDEX --> RET["检索层<br/>DocumentRetriever.search()"]
+    RET -->|"top_k 命中 + similarity"| WIRE["接线层<br/>chat.py 步骤 2.6"]
+    WIRE -->|"doc_chunks"| ENGINE["注入层<br/>ChatEngine._build_doc_section()"]
+    WIRE -->|"_rag_grounding_trace"| TRACE["追踪层<br/>api_trace.rag_grounding"]
+    TRACE -->|"渲染"| DRAWER["展示层<br/>ProcessDrawer R14"]
+    ENGINE -->|"## 文档片段"| PROMPT["system prompt"]
+    style RET fill:#e2e8f0,stroke:#64748b
+    style WIRE fill:#fef9c3,stroke:#ca8a04
+    style TRACE fill:#bbf7d0,stroke:#16a34a
+    style DRAWER fill:#bfdbfe,stroke:#3b82f6
+\`\`\`
+
+> 置信度：0.84`,
+    l2: `### 深入：追踪是完整的，质量感知是粗的
+
+**追踪（谁在记录）** 这一半做得很完整。\`_rag_grounding_trace\` 覆盖了检索的全量参数（top_k、threshold）和全量结果（每条来源的名字、片段号、相似度），且**成功和失败都记录**——失败时 trace 变成 \`{"enabled": True, "retrieved": 0, "error": ...}\`（[chat.py:229](/api/routers/chat.py)），不会静默消失。
+
+**质量感知（谁在把关）** 这一半则很薄。把关只有一道：
+
+\`\`\`python
+filtered = [(fid, sim) for fid, sim in results if sim >= threshold]
+\`\`\`
+
+（[document_retriever.py:42](/src/rag/document_retriever.py)）——相似度低于 0.2 的直接扔掉。这道阈值把关的是**"召回得够不够近"**，不是**"召回的到底对不对"**。一个 0.73 的片段可能是"语义向量接近但实际答非所问"，阈值对此无能为力。
+
+### 文档检索 vs 记忆召回：两种失败哲学
+
+这是 q5.4（错误传播）在 RAG 上的具体化——两个"检索"采用了相反的容错策略：
+
+| 维度 | 记忆召回 | 文档检索 |
+|------|---------|---------|
+| 失败处理 | 抛 \`HTTPException(500)\`（[chat.py:66](/api/routers/chat.py)） | \`except\` → 空块 + warning（[chat.py:229](/api/routers/chat.py)） |
+| 失败语义 | "没有记忆，回复不可信" | "没有文档，我尽力了" |
+| 质量信号 | \`OverflowSimResult\` + \`RegretAnalysis\` | \`similarity\` 单值 |
+| 在线把关 | 无（只有量信号，见 q5.1） | 阈值过滤（粗） |
+
+为什么文档检索可以"尽力而为"而记忆不能？因为**文档是增强，记忆是本体**——没有文档，AI 依然是一个能正常聊天的助手；没有记忆，AI 就失忆了。这个分层是合理的，但代价是：文档检索的失败更"安静"，用户更难察觉"这一轮其实该查文档但没查到"。
+
+### 离线的质量兜底：check_grounding
+
+真正能回答"文档检索质量怎么样"的不是在线管线，而是一个离线工具——\`make check-grounding\`（\`tools/check_grounding.py\`）。它用 \`DOCUMENTS__ENABLED=1\` + \`DOCUMENTS__RAG_GROUNDING_ENABLED=1\` 起后端，跑一条真实的"上传→检索→问答"链路，人工核对"命中的片段是否真的相关"。
+
+这暴露了当前质量感知的本质：**它在开发期离线做，不在运行期在线做**。线上用户每轮对话的文档检索质量，没有任何自动化的质量评分——只有相似度这一个数字，和一个需要人工点开看的 trace。
+
+> 置信度：0.80`,
+    l3: `### 当前行业实践
+
+**RAGAS**（RAG 评估框架）为 RAG 质量定义了三个核心指标：**Context Precision**（检索到的片段有多少真正相关）、**Context Recall**（真正相关的有多少被检索到）、**Faithfulness**（生成回复是否忠实于检索片段）。这三者需要人工标注或 LLM-as-Judge，是**离线评估**，不是在线自检。
+
+**TruLens** 走得更远：给每条 pipeline 生成"反馈分数"，用另一个 LLM 评估检索结果的相关性。但引入"评估 LLM"后产生无穷递归——谁保证评估 LLM 对？
+
+**Reranker 方案**（Cohere Rerank、BGE-reranker 等）在检索后加一道重排序：粗召回（向量相似度）→ 精排（cross-encoder 打分）。这比单一 \`similarity_threshold\` 把关更强，因为 cross-encoder 能理解 query 和片段的**语义匹配**，而不是只看向量余弦。代价是每次检索多一次模型调用。
+
+### GlassCortex 的缺口与路径
+
+当前"有记录、无在线把关"的现状对应三个缺口：
+
+1. **相似度是弱代理**：\`similarity\` 衡量向量接近，不衡量语义相关。改进：引入 reranker 精排，或在 trace 里增加 \`relevance\` 字段（由 reranker 或 LLM 打分）。
+2. **质量信号不进 trace**：\`_rag_grounding_trace\` 有相似度但没有"这条片段是否被模型实际引用"的回传。改进：解析模型的回复，标记哪些 \`[文档名#片段号]\` 被引用，回填到 trace——这样能算出"检索命中 vs 实际引用"的转化率，这才是质量的真信号。
+3. **离线工具没有在线化**：\`check_grounding\` 只在开发期跑。改进：把它的核心检查（"命中片段是否相关"）做成可选的后台抽样，抽样一小部分请求用 LLM 打分，聚合出一个在线质量看板。
+
+一个更深的追问：**文档检索的质量感知，最终要闭环到"用还是不用"**。现在的做法是"检索了就用"（除了阈值过滤没有别的否决权）。一个真正的质量闭环应该是：检索 → 打分 → 如果质量低于阈值，**不注入文档片段**（宁可不用，也不把可能无关的内容塞给模型）。这个"质量门"才是从"感知"到"决策"的关键一跳——和 q5.1 里记忆召回"感知了量、感知不了质"是同一个命题，只是文档检索离答案更近一步：它至少有一个可以否决的阈值。
+
+> 置信度：0.74`,
+  },
 ];
