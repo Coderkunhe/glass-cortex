@@ -3135,7 +3135,7 @@ GlassCortex 当前只做了格式转换（SQLite → 字符串），没有身份
 
 ### 为什么文档片段不裁剪
 
-\`_build_doc_section()\` 的注释写得很直白（[engine.py:95](/src/chat/engine.py)）：
+\`_build_doc_section()\` 的注释写得很直白（[engine.py:97](/src/chat/engine.py)）：
 
 \`\`\`
 Phase 70 Batch 5：v1 不对文档片段做溢出裁剪（top_k 有界），
@@ -3192,7 +3192,7 @@ context_meta["total_estimated_tokens"] = (
 
 上下文分区 \`compute_partitions()\`（[partition.py:47](/src/context/partition.py)）定义了四个区：system / recalled / history / tools。文档片段**不属于任何一区**——它是 Phase 70 才加入的"第五来源"，分区模型没有为它开新格子。
 
-这意味着：前端的分区可视化面板（ContextPartitions）展示四区时，**看不到文档片段占了多少**。\`documents_token_after\` 存在于 \`ContextMeta\` 里，但没有映射到分区视图。如果你在上下文 Lab 里看四区占比，文档片段是"隐身"的——它实际占着窗口，却不显示在账本上。
+这意味着：前端的分区可视化面板（ContextPartitions）展示四区时，**文档片段没有独立格子**——它的 token 被折叠进了 \`recalled\` 区。原因在 \`compute_partitions()\` 的计算公式（[partition.py:72](/src/context/partition.py)）：\`recalled_tokens = total - base - user\`，而 \`total_estimated_tokens\` 里已经包含了 \`documents_token_after\`（[engine.py:414](/src/chat/engine.py)）。所以你在上下文 Lab 里看四区占比时，\`recalled\` 区会被文档片段虚增——你能看到总量变大了，却无法分辨"这里面有多少是记忆、多少是文档"。
 
 ### 为什么文档片段值得被特殊对待
 

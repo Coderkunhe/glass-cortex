@@ -1072,7 +1072,7 @@ _rag_grounding_trace = {
 }
 \`\`\`
 
-这份 trace 随 \`api_trace["rag_grounding"]\` 返回（[chat.py:452](/api/routers/chat.py)），前端 ProcessDrawer 的 R14 分节把它渲染出来——你可以在聊天过程抽屉里看到"这一轮检索了哪些文档、每段相关度多少"。
+这份 trace 随 \`api_trace["rag_grounding"]\` 返回（[chat.py:453](/api/routers/chat.py)），前端 ProcessDrawer 的 R14 分节把它渲染出来——你可以在聊天过程抽屉里看到"这一轮检索了哪些文档、每段相关度多少"。
 
 \`\`\`mermaid
 %% title: 图：文档检索跨层流转与 trace 汇流
@@ -1093,7 +1093,7 @@ flowchart LR
 > 置信度：0.84`,
     l2: `### 深入：追踪是完整的，质量感知是粗的
 
-**追踪（谁在记录）** 这一半做得很完整。\`_rag_grounding_trace\` 覆盖了检索的全量参数（top_k、threshold）和全量结果（每条来源的名字、片段号、相似度），且**成功和失败都记录**——失败时 trace 变成 \`{"enabled": True, "retrieved": 0, "error": ...}\`（[chat.py:229](/api/routers/chat.py)），不会静默消失。
+**追踪（谁在记录）** 这一半做得很完整。\`_rag_grounding_trace\` 覆盖了检索的全量参数（top_k、threshold）和全量结果（每条来源的名字、片段号、相似度），且**成功和失败都记录**——失败时 trace 变成 \`{"enabled": True, "retrieved": 0, "error": ...}\`（[chat.py:231](/api/routers/chat.py)），不会静默消失。
 
 **质量感知（谁在把关）** 这一半则很薄。把关只有一道：
 
@@ -1101,7 +1101,7 @@ flowchart LR
 filtered = [(fid, sim) for fid, sim in results if sim >= threshold]
 \`\`\`
 
-（[document_retriever.py:42](/src/rag/document_retriever.py)）——相似度低于 0.2 的直接扔掉。这道阈值把关的是**"召回得够不够近"**，不是**"召回的到底对不对"**。一个 0.73 的片段可能是"语义向量接近但实际答非所问"，阈值对此无能为力。
+（[document_retriever.py:47](/src/rag/document_retriever.py)）——相似度低于 0.2 的直接扔掉。这道阈值把关的是**"召回得够不够近"**，不是**"召回的到底对不对"**。一个 0.73 的片段可能是"语义向量接近但实际答非所问"，阈值对此无能为力。
 
 ### 文档检索 vs 记忆召回：两种失败哲学
 
@@ -1109,7 +1109,7 @@ filtered = [(fid, sim) for fid, sim in results if sim >= threshold]
 
 | 维度 | 记忆召回 | 文档检索 |
 |------|---------|---------|
-| 失败处理 | 抛 \`HTTPException(500)\`（[chat.py:66](/api/routers/chat.py)） | \`except\` → 空块 + warning（[chat.py:229](/api/routers/chat.py)） |
+| 失败处理 | 抛 \`HTTPException(500)\`（[chat.py:133](/api/routers/chat.py)） | \`except\` → 空块 + warning（[chat.py:231](/api/routers/chat.py)） |
 | 失败语义 | "没有记忆，回复不可信" | "没有文档，我尽力了" |
 | 质量信号 | \`OverflowSimResult\` + \`RegretAnalysis\` | \`similarity\` 单值 |
 | 在线把关 | 无（只有量信号，见 q5.1） | 阈值过滤（粗） |

@@ -960,7 +960,7 @@ TOOL_REGISTRY: list[McpToolInfo] = [
 ]
 \`\`\`
 
-两个工具共享同一 schema 形状：query 必填 + top_k/threshold 可选。这刻意对齐 MCP 协议的工具定义格式——让「MCP 结构」这个概念在零 \`mcp\` 依赖的前提下被教会。
+两个工具的 schema 同构：query 必填 + top_k/threshold 可选，但 memory_search 额外多一个 \`strengthen\` 布尔参数（默认 True，控制召回后是否做强度增强——用进效应）。这刻意对齐 MCP 协议的工具定义格式——让「MCP 结构」这个概念在零 \`mcp\` 依赖的前提下被教会。
 
 ### 工具调用端点：\`/mcp/tools\` + \`/mcp/call\`
 
@@ -987,14 +987,19 @@ def call_tool(body: McpToolCallRequest, engines=EnginesDep):
 \`\`\`python
 # api/routers/chat.py — R16 工具调用决策链
 _tool_calls: list[dict[str, Any]] = [
-    {"tool": "memory_search", "invoked": True,
-     "result_count": _recall_count,  # 预算降级缩减前的原始命中数
-     "params": {"top_k": ..., "threshold": ...}},
+    {"tool": "memory_search",
+     "description": "语义检索用户记忆库",
+     "invoked": True,
+     "result_count": _recall_count},  # 预算降级缩减前的原始命中数
 ]
-if rag_grounding_enabled:
-    _tool_calls.append({"tool": "document_search", "invoked": True, ...})
-else:
-    _tool_calls.append({"tool": "document_search", "invoked": False, "result_count": 0})
+_doc_call = {"tool": "document_search",
+             "description": "检索外部文档库",
+             "invoked": _doc_search_enabled,
+             "result_count": len(doc_chunks) if _doc_search_enabled else 0}
+if _doc_search_enabled:  # = rag_grounding_enabled and document_library_enabled
+    _doc_call["top_k"] = ...   # 顶层字段，非嵌套 params
+    _doc_call["threshold"] = ...
+_tool_calls.append(_doc_call)
 # 注入 api_trace["tool_calls"]（非流式 + 流式 done 事件三处）
 \`\`\`
 
