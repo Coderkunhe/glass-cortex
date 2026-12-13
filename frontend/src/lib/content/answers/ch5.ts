@@ -116,7 +116,7 @@ def analyze_regret(
 ) -> RegretAnalysis:
 \`\`\`
 
-这个函数合并三种排除来源。注意它**不是**在上下文层中调用的——它属于记忆层。遗憾报告存在 \`RecallEngine.last_regret\` 中，但上下文层（\`_build_system_prompt()\`）**并不读取它**。两者之间没有打通。
+这个函数合并三种排除来源——但注意 recall() 主路径调用时第三参传 \`[]\`，所以 \`truncated\` 恒为空（强度阈值过滤发生在 \`_score_episodes()\` 内部，直接 \`continue\`，不进遗憾分析）。注意它**不是**在上下文层中调用的——它属于记忆层。遗憾报告存在 \`RecallEngine.last_regret\` 中，但上下文层（\`_build_system_prompt()\`）**并不读取它**。两者之间没有打通。
 
 这意味着：
 - 记忆层知道「我排除了 X，因为 Y」——但上下文层不知道
@@ -127,7 +127,7 @@ def analyze_regret(
 |---------|---------|---------|:--------------:|
 | 语义去重剔除 | RecallEngine.recall() 内 | recall.last_dedup_result | ❌ |
 | MMR 多样性丢弃 | RecallEngine.recall() 内 | recall.last_regret | ❌ |
-| 分数阈值截断 | apply_truncation() | recall.last_regret.truncated | ❌ |
+| 分数阈值截断 | apply_truncation()（存在但 recall() 主路径未调用） | recall.last_regret.truncated（恒空） | ❌ |
 | 溢出丢弃 | simulate_overflow() | OverflowSimResult.dropped_items | ✅ 通过 ContextMeta |
 
 **这就是层间通信的缺口**：记忆层有情报，上下文层有行动，但情报和行动之间没有打通。
@@ -147,8 +147,8 @@ if not candidates:
 \`recall()\` 返回空列表。这个空列表被送到 \`_build_system_prompt()\`：
 
 \`\`\`python
-# engine.py:98-115
-if not recalled:   # ← 走了这个分支
+# engine.py:146（_build_system_prompt 内）
+if not recalled and not doc_chunks:   # ← 走了这个分支
     prompt = f"{base_header}你正在和一个真实用户对话。..."
     return prompt, {
         "memories_before": 0,
@@ -244,10 +244,11 @@ def add_episode(
     importance: float = settings.default_importance,
     decay_lambda: float = settings.default_decay_lambda,
     faiss_id: int | None = None,
+    session_id: str | None = None,
 ) -> int:
 \`\`\`
 
-没有 \`parent_id\`、没有 \`session_id\`、没有 \`task_id\`。情节记录自己的内容（\`content\`）、重要性（\`importance\`）、衰减（decay）率（\`lambda\`），但**不记录自己属于哪个上下文**。调用方 \`ChatEngine._store_episode()\`（[engine.py](/src/chat/engine.py)）在每次用户交互后调用它——新情节追加到列表末尾，没有任何层级关系。
+有 \`session_id\`（会话级软关联），但**没有** \`parent_id\`、**没有** \`task_id\`（无显式父子/任务归属）。情节记录自己的内容（\`content\`）、重要性（\`importance\`）、衰减（decay）率（\`lambda\`）和 \`session_id\`，但**不记录自己属于哪个任务**。调用方 \`ChatEngine.store_response()\`（[engine.py:682](/src/chat/engine.py)）在每次用户交互后调用它——新情节追加到列表末尾，只有会话级软关联，没有任务级层级关系。
 
 ### Planner 产生子任务，但记忆不跟随
 
@@ -268,28 +269,28 @@ class PlanGenerateResponse(BaseModel):
 | 策略 | 做法 | 当前状态 | 代价 |
 |------|------|:--------:|:----:|
 | 平坦存储（无归属） | 所有情节混在一起，通过语义搜索定位 | ✅ 当前实现 | 无法按任务维度过滤/查询 |
-| 隐式归属（session_id 软关联） | 情节不显式标记，但同一 session 内的天然归为一组 | 🟡 部分（pipeline_trace 有 session_id，情节没有） | session 可能跨越多个任务 |
+| 隐式归属（session_id 软关联） | 情节通过 session_id 字段关联到会话 | ✅ 已实现（episodes 表含 session_id 列） | session 粒度仍可能跨越多个任务 |
 | 显式归属（parent_id） | 情节增加 parent_id 字段，子任务记忆可追溯 | ❌ 未实现 | 字段开销 + 查询复杂度 |
 
 > 置信度：0.85`,
     l2: `### 深入分析：三种层级的记忆归属
 
-#### 层级 0：无归属（当前状态）
+#### 层级 0：会话级软关联（当前状态）
 
 \`episodes\` 表的列定义：
 
 \`\`\`
-id | content | importance | lambda | faiss_id | timestamp
+id | content | timestamp | importance | initial_strength | lambda | access_count | last_recall | faiss_id | tier | last_consolidated_at | session_id
 \`\`\`
 
-没有 \`session_id\`、\`task_id\`、\`parent_id\`。每次 \`add_episode()\` 追加一行——你无法回答"这条记忆是哪个子任务的产出"。
+已有 \`session_id\`（会话级软关联）和 \`tier\`（冷热分层），但**没有** \`task_id\`、\`parent_id\`。每次 \`add_episode()\` 追加一行——你无法回答"这条记忆是哪个子任务的产出"（有会话归属，无任务归属）。
 
 影响面：
 - \`RecallEngine.recall()\`（[recall.py:42](/src/memory/recall.py)）用查询嵌入做 FAISS 搜索——搜到的情节按分数排序。如果用户同时进行两个子任务（A 和 B），任务 A 的查询可能会搜到任务 B 产生的记忆，因为两者在向量（vector）空间中接近
-- 没有过滤条件，召回结果可能混入不属于当前任务上下文的情节
+- 召回没有 \`task_id\` 过滤条件，结果可能混入不属于当前任务上下文的情节
 - 用户说"忘了刚才那个子任务的事吧"——系统无法"选择性遗忘（forgetting）"某个子任务的记忆
 
-#### 层级 1：隐式归属（session_id 软关联）
+#### 层级 1：隐式归属的收益与局限（session_id 软关联）
 
 \`pipeline_trace\` 表已经有 \`session_id\`：
 
@@ -305,7 +306,7 @@ CREATE TABLE pipeline_trace (
 );
 \`\`\`
 
-如果 \`episodes\` 表也增加 \`session_id\`，就可以做到：
+\`episodes\` 表已经有 \`session_id\`，所以已经可以做到：
 - 按 session 过滤记忆召回
 - 同一 session 内的情节天然组合
 - 新 session 开始时"清空"上一 session 的干扰
@@ -387,8 +388,8 @@ flowchart LR
 
 一个务实的演进路径（不破坏现有平坦结构）：
 
-1. **第一步：episodes 表增加 \`session_id\`**。最小的侵入改动——复用已有的 session 生命周期。代价最低，收益可见：召回时可以按 session 过滤减少干扰。
-2. **第二步：增加 \`task_id\` 字段**。待 Planner 的子任务能力稳定后（当前 \`generate-plan\` 只返回计划但不跟踪执行），在情节写入时通过 \`ChatEngine._store_episode()\` 传递当前活跃子任务的 ID。
+1. **第一步（已完成）：episodes 表增加 \`session_id\`**。已在 add_episode 签名中落地（store.py:379），召回时可以按 session 过滤减少干扰。
+2. **第二步：增加 \`task_id\` 字段**。待 Planner 的子任务能力稳定后（当前 \`generate-plan\` 只返回计划但不跟踪执行），在情节写入时通过 \`ChatEngine.store_response()\`（engine.py:682）传递当前活跃子任务的 ID。
 3. **第三步：增加 \`parent_id\` 支持子对话**。只在显式创建子对话的场景下使用——比如用户说"帮我查一下具体细节"触发子对话时。子对话的起始情节带上 \`parent_id\`。
 
 三步都是向后兼容的——现有情节的 \`session_id\`/ \`task_id\`/ \`parent_id\` 为 NULL，不影响已存储数据的读取和召回。
@@ -667,7 +668,7 @@ def recall(...) -> list[dict[str, object]]:
 到了 API 边界，所有数据都进入 Pydantic 模型：
 
 - **\`ChatResponse\`**（[schemas.py:218](/api/schemas.py)）——最终响应体，包含 \`response_text\`、\`context_meta\`（ContextMeta）、\`api_trace\`（ApiTrace）、\`recall_items\`（list[RecallItem]）、\`intent\`（IntentResult）
-- **\`RecallItem\`**（[schemas.py:347](/api/schemas.py)）——召回单条记录的 Pydantic 模型，是 \`recall()\` 返回的松散 dict 的**正式定型版**
+- **\`RecallItem\`**（[schemas.py:347](/api/schemas.py)）——\`EpisodeRecallItem | FactRecallItem\` 联合类型别名（I-101 双用途模型拆分），是 \`recall()\` 返回的松散 dict 的**正式定型版**
 - **\`TokenUsage\`** 和 **\`StepRecord\`**（[token_ledger.py:10:24](/src/token_ledger.py)）——数据类，用于会计统计
 - **\`ContextPartitions\`** 和 **\`ZonePartition\`**（[partition.py:18:34](/src/context/partition.py)）——数据类，用于前端可视化渲染
 
@@ -822,7 +823,7 @@ TypedDict 提供 IDE 补全和 mypy 检查，但不增加运行时开销。当�
 
 ### 四个独立的记录系统
 
-**系统 1：pipeline_trace**（[store.py:221](/src/memory/store.py)）
+**系统 1：pipeline_trace**（[store.py:225](/src/memory/store.py)）
 
 \`\`\`sql
 CREATE TABLE pipeline_trace (
@@ -1040,7 +1041,7 @@ gantt
     priority: "P2",
     confidence: { l0: 0.88, l1: 0.84, l2: 0.80, l3: 0.74 },
     overallConfidence: 0.74,
-    l0: '文档检索的追踪是**"有记录、无在线把关"**。\`api/routers/chat.py\` 步骤 2.6（[chat.py:193](/api/routers/chat.py)）生成 \`_rag_grounding_trace\`——含 \`retrieved\`/\`top_k\`/\`threshold\` 和每条来源的 \`similarity\`——随 \`api_trace["rag_grounding"]\` 传到前端 ProcessDrawer R14 分节。质量"把关"目前只有一道**静态阈值**（\`similarity_threshold=0.2\` 过滤低分块），没有在线的相关性/忠实度自检；真正的质量验证靠 \`make check-grounding\` 离线工具。另一个关键差异：文档检索是**尽力而为**（失败→空块+warning，不阻塞），而记忆召回是**硬阻断**（失败→HTTP 500）。',
+    l0: '文档检索的追踪是**"有记录、无在线把关"**。\`api/routers/chat.py\` 步骤 2.6（[chat.py:198](/api/routers/chat.py)）生成 \`_rag_grounding_trace\`——含 \`retrieved\`/\`top_k\`/\`threshold\` 和每条来源的 \`similarity\`——随 \`api_trace["rag_grounding"]\` 传到前端 ProcessDrawer R14 分节。质量"把关"目前只有一道**静态阈值**（\`similarity_threshold=0.2\` 过滤低分块），没有在线的相关性/忠实度自检；真正的质量验证靠 \`make check-grounding\` 离线工具。另一个关键差异：文档检索是**尽力而为**（失败→空块+warning，不阻塞），而记忆召回是**硬阻断**（失败→HTTP 500）。',
     l1: `你请了一位研究员帮你查资料写报告。研究员有两种查法：查你"内部资料库"（记忆召回）时，如果资料库的门锁坏了，研究员直接停下来说"干不了"（硬阻断）。查"外部图书馆"（文档检索）时，如果图书馆没开门，研究员说"这次没查到，我凭自己的知识先写"（尽力而为）。
 
 但问题来了：研究员查完外部图书馆后，你怎么知道他查得怎么样？他给你一张小纸条——"检索了 5 本、阈值 0.2、命中了 3 段"，每段标了"相关度 0.73"。这张纸条就是 \`rag_grounding_trace\`。它能告诉你**查到了什么**，但不能告诉你**查得对不对**——相关度 0.73 的段落，可能是"语义接近但实际无关"的噪音。
@@ -1054,7 +1055,7 @@ gantt
 | 存储层 | \`DocumentStore\`（[document_store.py](/src/rag/document_store.py)） | 文档 + 切块（SQLite） |
 | 索引层 | \`get_document_index()\`（[document_index.py](/src/rag/document_index.py)） | usearch 向量索引 |
 | 检索层 | \`DocumentRetriever.search()\`（[document_retriever.py](/src/rag/document_retriever.py)） | top_k 命中 + similarity |
-| 接线层 | chat.py 步骤 2.6（[chat.py:193](/api/routers/chat.py)） | \`_rag_grounding_trace\` 汇总 |
+| 接线层 | chat.py 步骤 2.6（[chat.py:198](/api/routers/chat.py)） | \`_rag_grounding_trace\` 汇总 |
 | 展示层 | ProcessDrawer R14（前端） | 「文档 grounding」分节可视化 |
 
 ### _rag_grounding_trace 长什么样
