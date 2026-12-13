@@ -1062,7 +1062,7 @@ def strengthen(self, episode: Episode, boost: float = settings.strengthen_boost)
 
 # ForgettingEngine.decay_all() — 全局衰减（可传入 lambda_override）
 def decay_all(self, lambda_override: float | None = None) -> list[DecayDelta]:
-    # 对每个 episode 计算衰减量，返回 delta 列表
+    # 对每条情节计算衰减量，返回 delta 列表
 \`\`\`
 
 每条记忆创建时（\`add_episode()\`），LLM 评估重要性并映射到 \`λ\`：
@@ -1135,7 +1135,7 @@ GlassCortex 的 \`ForgettingEngine\` 在每次召回时执行 \`strengthen()\`�
 
 **核心思想：创建时就让 LLM 评估这条信息有多重要，根据重要性分配衰减速率 λ。** λ 越小，记忆力衰减越慢。
 
-GlassCortex 在 Episode 创建时（\`store.py:add_episode()\`）让 LLM 评估对话轮次的重要性，映射到三个衰减档位：
+GlassCortex 在情节（episode）创建时（\`store.py:add_episode()\`）让 LLM 评估对话轮次的重要性，映射到三个衰减档位：
 
 | 重要性档位 | λ（小时级） | 半衰期 | 典型场景 |
 |-----------|:---------:|:------:|---------|
@@ -1214,7 +1214,7 @@ def decay_all(self, lambda_override: float | None = None) -> list[tuple[int, flo
         new_s = initial * math.exp(-lam * hours)
 \`\`\`
 
-每条 Episode 在创建时（\`store.py:add_episode()\`）由 LLM 评估重要性并设定 \`episode["lambda"]\`——写入即定终身。
+每条情节在创建时（\`store.py:add_episode()\`）由 LLM 评估重要性并设定 \`episode["lambda"]\`——写入即定终身。
 
 **知识网络嵌入**—— \`src/memory/fact.py:_dedup_and_store()\` 的三元组链接：
 
@@ -1248,7 +1248,7 @@ for ex_dict, ex_triple in existing_triples:
 | \`strengthen_boost\` | 0.30 | 每次召回后强度增幅 |
 | \`strength_cap\` | 1.0 | 强度上限 |
 | \`default_decay_lambda\` | 0.1 | 全局默认 λ（小时级） |
-| \`default_strength_decay\` | 0.01 | 新 Episode 默认强度衰减量 |
+| \`default_strength_decay\` | 0.01 | 新情节默认强度衰减量 |
 | \`strength_calc_days\` | 30 | 初始强度折算天数基准 |
 
 > 💡 **实验提示**：创建新的 \`Settings\` 实例即可做 A/B 对比——比如测试不同 \`strengthen_boost\` 值（0.2 vs 0.4）对 Top-5 召回命中率的影响。`,
@@ -1266,7 +1266,7 @@ for ex_dict, ex_triple in existing_triples:
 
 **自适应 λ + 接入反馈信号**：λ 不应在创建时固定。未来的设计可以是 λ 在创建后仍然接受动态调整的信号——访问频率加权（一条记忆两个月没被碰过 → λ 自动上浮，加速遗忘）、用户反馈信号（用户显式纠正了一条事实 → 被纠方 λ 下调（更快遗忘）、纠正方 λ 上浮（更慢遗忘））、网络度加权（节点的连接数增加 → λ 自动下调，更持久保留）。
 
-**图索引直接嵌入衰减模型**：当前衰减是按独立 Episode/事实逐条计算的，不考虑关联性。未来可以将衰减模型与知识图谱结合——如果「用户 使用 Python」的强度下降，关联的「用户 使用 pytest」（同 subject）也应该同步衰减加速（"父亲忘了，孩子也不记得了"）。这需要将衰减操作从逐条循环升级为图传播算法。
+**图索引直接嵌入衰减模型**：当前衰减是按独立情节/事实逐条计算的，不考虑关联性。未来可以将衰减模型与知识图谱结合——如果「用户 使用 Python」的强度下降，关联的「用户 使用 pytest」（同 subject）也应该同步衰减加速（"父亲忘了，孩子也不记得了"）。这需要将衰减操作从逐条循环升级为图传播算法。
 
 **记忆压缩式固化**：长篇对话内容不是逐字逐句存储，而是生成摘要后丢弃原始数据。这种「压缩 = 固化」的模式在长对话场景下尤其有效——不是保留每条聊天记录，而是保留从聊天中提炼的结构化事实和摘要，原始文本自然遗忘。`,
     labLinks: [{ tab: "graph", label: "知识图谱" }],
@@ -1689,7 +1689,7 @@ if ex_triple == triple:
 
 **核心思想：不设专门的刷新任务，而是利用每次自然召回作为刷新机会。** 用户和系统的每一次交互中，只要记忆被成功召回，就自动增强。
 
-GlassCortex 的 \`RecallEngine.recall()\` 在召回后对每条命中的 Episode 执行增强：
+GlassCortex 的 \`RecallEngine.recall()\` 在召回后对每条命中的情节执行增强：
 
 > old_strength → \`ForgettingEngine.strengthen()\` → new_strength = min(1.0, old_strength + 0.3)
 
@@ -1724,7 +1724,7 @@ GlassCortex 的 \`RecallEngine.recall()\` 在召回后对每条命中的 Episode
 
 **置信度重评估**——对 Facts 层面执行：与当前已有的事实网络做交叉比对。被多次冲突降权的事实——现在证据足够做出判断了吗？被多次 merge 增强的事实——相关的多条重复事实可以合并为一条吗？
 
-**摘要再生**——对长对话的 Episode：原文太长、多条相关的 Episode 可以合并为摘要。这本质上是内存释放——原始数据被安全遗忘，浓缩的摘要被提升强度。
+**摘要再生**——对长对话的情节：原文太长、多条相关的情节可以合并为摘要。这本质上是内存释放——原始数据被安全遗忘，浓缩的摘要被提升强度。
 
 **知识网络校准**——扫描三元组中的孤立节点（只有一条连接的事实），评估是否应该降权或删除。网络中的「游离节点」通常是噪声信息，深度刷新可以主动清理它们。
 
@@ -1767,7 +1767,7 @@ graph TD
 \`\`\`python
 def recall(self, query, top_k=..., search_k=..., threshold=..., strengthen=True):
     # ... 语义搜索 → 去重 → 评分 → MMR 重排 ...
-    # ↓ 召回后增强（仅 episodes）
+    # ↓ 召回后增强（仅情节）
     for row in selected:
         if row.get("_row_type") == "fact":
             result.append(row)  # facts 不参与强度衰减
@@ -1850,7 +1850,7 @@ def update_strength(self, episode_id: int, new_strength: float) -> None:
     priority: "P2",
     confidence: { l0: 0.95, l1: 0.91, l2: 0.86, l3: 0.79 },
     overallConfidence: 0.79,
-    l0: "AI 的长期存储不是一个大仓库，而是一座三层档案馆：SQLite（ADR-001）保障结构化和元数据的 ACID 持久化、FAISS 向量索引（外键关联）负责语义检索、审计日志（recall_log + fact_confidence_log）追踪每次数据变更。当前是双层实体模型（Episode + Fact），多层热/温/冷存储架构是下一阶段方向。",
+    l0: "AI 的长期存储不是一个大仓库，而是一座三层档案馆：SQLite（ADR-001）保障结构化和元数据的 ACID 持久化、FAISS 向量索引（外键关联）负责语义检索、审计日志（recall_log + fact_confidence_log）追踪每次数据变更。当前是双层实体模型（情节 + Fact），多层热/温/冷存储架构是下一阶段方向。",
     l1: `你告诉 AI 的每一件事都去了哪里？如果你希望它「永远记住」，存储层必须具备什么能力？
 
 长期存储的目标不是「存」，而是**在有限空间中实现无限的可用性**。GlassCortex 的存储架构不追求存下所有原始数据（那是数据库的事），而是追求**在需要时能取出对的东西**。
@@ -1895,7 +1895,7 @@ GlassCortex 的 SQLite 数据库包含 5 张核心表：
 
 **核心思想：用 FAISS（Facebook AI Similarity Search）管理外部的向量索引，SQLite 通过 \`faiss_id\` 外键引用对应的向量。** 记忆的「意义」是通过高维向量空间的距离度量的。
 
-GlassCortex 使用 \`IndexFlatIP\`（内积索引，等价于余弦相似度）配合 384 维的 all-MiniLM-L6-v2 embedding 模型。每条 Episode 和 Fact 在创建时被编码为向量，写入 FAISS 索引后获得 faiss_id，再将 faiss_id 存入 SQLite 行。
+GlassCortex 使用 \`IndexFlatIP\`（内积索引，等价于余弦相似度）配合 384 维的 all-MiniLM-L6-v2 embedding 模型。每条情节和 Fact 在创建时被编码为向量，写入 FAISS 索引后获得 faiss_id，再将 faiss_id 存入 SQLite 行。
 
 检索时，\`RecallEngine.recall()\` 的工作流程：
 1. 用户查询 → embedding 编码 → FAISS 语义搜索（top-k 候选）
@@ -1920,7 +1920,7 @@ CREATE TABLE recall_log (
 );
 \`\`\'
 
-每条 Episode 被召回时，\`log_recall()\` 写入一条日志。每条 Fact 置信度变化时，\`log_fact_confidence()\` 写入一行。
+每条情节被召回时，\`log_recall()\` 写入一条日志。每条 Fact 置信度变化时，\`log_fact_confidence()\` 写入一行。
 
 - **优点**：问题排查利器——「为什么这条记忆被召回了？」→ 查 recall_log。全链路可追溯，置信度变化可审计。
 - **缺点**：日志会持续增长——\`pipeline_trace\` 表已实现 \`delete_old_traces()\` 清理旧日志，但 recall_log 和 confidence_log 没有内置的过期策略。长期运行需要手动管理日志表大小。
@@ -1948,7 +1948,7 @@ graph TD
     style LOG fill:#f59e0b,stroke:#d97706,color:#111
 \`\`\`
 
-> 💡 **一句话总结**：GlassCortex 的长期存储不是一个大容器，而是三层协作的档案馆——SQLite 做结构化底座、FAISS 做语义引擎、审计日志做血缘追溯。当前是平面的双层数据模型（Episode + Fact），向多层热/温/冷分层架构演进是下一个里程碑。`,
+> 💡 **一句话总结**：GlassCortex 的长期存储不是一个大容器，而是三层协作的档案馆——SQLite 做结构化底座、FAISS 做语义引擎、审计日志做血缘追溯。当前是平面的双层数据模型（情节 + Fact），向多层热/温/冷分层架构演进是下一个里程碑。`,
     l2: `### 代码引用
 
 **存储层初始化**—— \`store.py:init_db()\` 和 schema 加载：
@@ -1966,7 +1966,7 @@ def init_db(self) -> None:
     self.conn.commit()
 \`\`\`
 
-**Episode 写入**—— \`store.py:add_episode()\`：
+**情节写入**—— \`store.py:add_episode()\`：
 
 \`\`\`python
 def add_episode(self, content: str, source: str = "user", importance: float = 0.5) -> int:
@@ -2018,8 +2018,8 @@ for ep in episodes:
 | 参数 | 默认值 | 作用 |
 |------|:------:|------|
 | \`resolved_db_path\` | \`./data/memory.db\` | SQLite 数据库文件路径 |
-| \`default_importance\` | 0.5 | Episode 默认重要性 |
-| \`default_decay_lambda\` | 0.1 | Episode 默认 λ |
+| \`default_importance\` | 0.5 | 情节默认重要性 |
+| \`default_decay_lambda\` | 0.1 | 情节默认 λ |
 | \`fact_initial_confidence\` | 0.6 | Fact 默认初始置信度 |
 | \`recall_top_k\` | 10 | 每次召回返回的 top-k 条 |
 | \`recall_search_k\` | 50 | FAISS 搜索的候选数 |
@@ -2028,7 +2028,7 @@ for ep in episodes:
 > 💡 **实验提示**：\`resolved_db_path\` 指向 SQLite 文件路径——通过修改 \`settings\` 实例即可切换数据库副本做 A/B 对比。每条管道 trace 通过 \`delete_old_traces()\` 设置保留天数。`,
     l3: `### 当前方案的局限
 
-**单文件的性能天花板**：单一的 SQLite 文件在当前规模（数千至数万条 Episode + Fact）下完全够用。但随着对话量和事实量的增长——特别是生产环境数月运行后——单文件瓶颈开始显现：读取和写入无法并行（SQLite 写操作是串行的）、冷热数据不分（所有数据在同一个文件，每次查询扫全表）、文件增长到 GB 级别后的备份和迁移成本上升。
+**单文件的性能天花板**：单一的 SQLite 文件在当前规模（数千至数万条情节 + Fact）下完全够用。但随着对话量和事实量的增长——特别是生产环境数月运行后——单文件瓶颈开始显现：读取和写入无法并行（SQLite 写操作是串行的）、冷热数据不分（所有数据在同一个文件，每次查询扫全表）、文件增长到 GB 级别后的备份和迁移成本上升。
 
 **FAISS 索引的维护成本**：\`IndexFlatIP\` 是暴力索引——精确但不可扩展。切换到 IVF 或 IndexLSH 需要重建索引，而重建期间检索不可用。而且删除操作需要同步维护 FAISS 和 SQLite 的一致性——当前 \`delete_episode()\` 和 \`delete_fact()\` 提供了删除接口，但 FAISS 索引的删除需要 \`IndexManager.remove_ids()\` 配合，缺少统一的 CRUD 事务边界。
 
@@ -2295,7 +2295,7 @@ def switch_profile(body: ProfileSwitchRequest, engines, ...):
 
 ### 三层是如何工作的
 
-每一条记忆（Episode）创建后，TierClassifier 根据三个权重自动计算热力评分：
+每一条记忆（情节）创建后，TierClassifier 根据三个权重自动计算热力评分：
 
 > heat_score = recency_weight × recency_score + access_weight × access_score + importance_weight × importance_score
 
@@ -2463,7 +2463,7 @@ Phase 54+56 的三层架构已交付核心分类和迁移机制，但以下局�
 
 **按 tier 分拆 FAISS 索引**：Hot+Warm 层共用内存索引（高频检索），Cold 层独立磁盘索引（低频、大容量）。\`tier_enabled=True\` 时自动创建两个索引，\`recall()\` 默认只查询 Hot+Warm 索引，仅在用户显式要求「搜索所有历史记忆」时合并 Cold 层结果。这是解决 P2 局限 #2 的直接方案。
 
-**λ 自适应衰减**：当前 λ 对所有 episode 统一为 0.1。TierClassifier 的热力评分可以反哺衰减参数——Hot 层使用打折 λ（如 0.05）实现慢衰减，Cold 层使用加速 λ（如 0.2）实现快衰减。\`decay_all()\` 按 tier 分组执行不同 λ。
+**λ 自适应衰减**：当前 λ 对所有情节统一为 0.1。TierClassifier 的热力评分可以反哺衰减参数——Hot 层使用打折 λ（如 0.05）实现慢衰减，Cold 层使用加速 λ（如 0.2）实现快衰减。\`decay_all()\` 按 tier 分组执行不同 λ。
 
 **可配置权重**：将 TierClassifier 的三权重从硬编码常量提升为 \`src/config.py\` 中的可配置项，允许部署者根据场景调优。
 
@@ -2500,7 +2500,7 @@ Phase 54+56 的三层架构已交付核心分类和迁移机制，但以下局�
 
 数据库层面用 FTS（Full-Text Search）索引，或 BM25 算法做倒排检索。不关心语义，只关心「这个词有没有出现过」。
 
-> 查询「Mochi」→ BM25 → 包含「Mochi」的 episodes：3 条，精确命中
+> 查询「Mochi」→ BM25 → 包含「Mochi」的情节：3 条，精确命中
 
 - **强项**：实体名、代码片段、URL——这些 embedding 很难区分的东西，关键词检索一击即中
 - **盲区**：同义词盲区——「猫」永远不会匹配到「Mochi」，除非你写了一个同义词词典。对拼写错误零容忍（「Pythno」→ 零匹配）
@@ -2575,7 +2575,7 @@ def recall(self, query, top_k=..., search_k=..., threshold=..., strengthen=True)
     vec = self.embed(query)
     candidates = self.index.search(vec, k=search_k)  # FAISS 语义粗筛
     # ... 语义去重 ...
-    # 并行取回 episodes + facts
+    # 并行取回情节 + facts
     # 综合评分：similarity × strength × importance
     scored.sort(key=lambda x: x[1], reverse=True)
 
@@ -3142,10 +3142,10 @@ GlassCortex 的遗忘引擎 \`ForgettingEngine\` 只做一件事：计算每条�
 
 ### 形态二：真删 — 物理清除
 
-**核心机制**：从 SQLite 和 FAISS 索引中物理删除记录。\`MemoryStore.delete_episode()\` 级联删除 episode + 关联的 facts + recall_log + fact_confidence_log。\`IndexManager.remove_faiss_ids()\` 从 FAISS 索引中移除向量。**不可恢复。**
+**核心机制**：从 SQLite 和 FAISS 索引中物理删除记录。\`MemoryStore.delete_episode()\` 级联删除情节 + 关联的 facts + recall_log + fact_confidence_log。\`IndexManager.remove_faiss_ids()\` 从 FAISS 索引中移除向量。**不可恢复。**
 
 真删的完整链路：
-1. 找到要删除的 episode（用户指定或自动匹配）
+1. 找到要删除的情节（用户指定或自动匹配）
 2. 获取关联的 faiss_id（episodes 表 + facts 表）
 3. \`MemoryStore.delete_episode(episode_id)\` → SQLite 级联删除
 4. \`IndexManager.remove_faiss_ids([fid1, fid2, ...])\` → FAISS 索引删除
@@ -3264,7 +3264,7 @@ def remove_faiss_ids(self, ids: list[int]) -> int:
 
 **软硬删除的边界到底在哪？** 这个问题比你想象的深。假设你让 AI 忘记了一段对话（硬删除），但从这段对话中抽取的 facts 已经被 LLM 用于生成摘要——摘要里包含了那段对话的信息。删了原始对话，摘要里的信息还在吗？「被遗忘权」的边界是数据本身还是数据的衍生品？这是 GDPR 至今没有完全解决的问题。
 
-**分级删除粒度**：现实中的「删除」很少是二元的。你可能想删除「某次对话中的密码」（精确目标），也可能想删除「所有关于前女友的记忆」（主题域），或者「上周三下午的所有对话」（时间窗口）。目前系统的删除粒度是单条 episode，缺少集合级操作——未来需要支持按时间范围、按主题标签、按关联事实的批量删除。
+**分级删除粒度**：现实中的「删除」很少是二元的。你可能想删除「某次对话中的密码」（精确目标），也可能想删除「所有关于前女友的记忆」（主题域），或者「上周三下午的所有对话」（时间窗口）。目前系统的删除粒度是单条情节，缺少集合级操作——未来需要支持按时间范围、按主题标签、按关联事实的批量删除。
 
 **FAISS 索引碎片化**：FAISS 的 \`remove_ids\` 是逻辑删除——被删向量的位置被标记为无效，但底层数组不收缩。持续删除后索引效率下降——检索时需要跳过已删除项。对于长期运行的系统（百万级记忆），可能需要定期重建索引（\`remove_ids\` → 重建 → 重新插入有效向量）。
 
@@ -3487,7 +3487,7 @@ export interface RecallItem {
     priority: "P1",
     confidence: { l0: 0.94, l1: 0.90, l2: 0.85, l3: 0.78 },
     overallConfidence: 0.78,
-    l0: '新用户零记忆时，记忆系统的每一层都运行在「空数据」上——FactExtractor 还未抽到任何事实（标签云为空）、RecallEngine 的 FAISS 索引空无一物（对话无记忆注入）、ForgettingEngine 无 Episode 可衰减（decay_all() 处理 0 行）。系统行为与 1000 条记忆时没有逻辑差异，只在数据层面有质的区别：所有引擎代码相同，但输出从「用户问什么→返回什么」变为「用户问什么→结合记忆→个性化回应」。',
+    l0: '新用户零记忆时，记忆系统的每一层都运行在「空数据」上——FactExtractor 还未抽到任何事实（标签云为空）、RecallEngine 的 FAISS 索引空无一物（对话无记忆注入）、ForgettingEngine 无情节可衰减（decay_all() 处理 0 行）。系统行为与 1000 条记忆时没有逻辑差异，只在数据层面有质的区别：所有引擎代码相同，但输出从「用户问什么→返回什么」变为「用户问什么→结合记忆→个性化回应」。',
     l1: `你第一次登录 GlassCortex，发了一条消息。系统开始处理——但它的记忆系统是空的。
 
 它会正常回复你——因为没有记忆可检索，它纯粹依赖 LLM 的知识。但如果你问「你知道我喜欢什么编程语言吗？」，它什么也不知道。因为它对你**还没有记忆**。
@@ -3505,7 +3505,7 @@ export interface RecallItem {
 | **FactExtractor** | 第一条消息 → 第一次 LLM 调用 → 抽取第一批三元组 | 已积累 3000-8000 条 facts，每次抽取带已有事实列表去重 |
 | **facts 表** | 0 行 | 数千行 (subject, relation, object) 三元组 |
 | **RecallEngine** | FAISS 索引空 → \`top_k(50)\` 返回 0 → 上下文无记忆注入 | FAISS 索引数百向量 → 每次召回 5-15 条相关记忆 |
-| **ForgettingEngine** | \`decay_all()\` 处理 0 行 → 无衰减开销 | 每次衰减遍历数千 Episode |
+| **ForgettingEngine** | \`decay_all()\` 处理 0 行 → 无衰减开销 | 每次衰减遍历数千情节 |
 | **Profile 页** | 标签云为空：「AI 还在了解你，暂无标签…」 | 标签云展示 8 个高置信度标签 |
 | **ChatEngine** | 对话基于 LLM 通用知识 → 回应通用但安全 | 对话结合召回记忆 → 回应个性化但可能受记忆偏差影响 |
 
@@ -3569,7 +3569,7 @@ GlassCortex 选择了**透明策略**：Profile 页面的空状态明确显示�
 
 **3. 冷启动下的衰减策略**
 
-冷启动时 \`decay_all()\` 处理 0 行——但值得设计的问题是：**第一条记忆的衰减从何时开始？** 当前系统的设计是「从创建开始」——第一条 Episode 创建后就进入衰减曲线。但更好的设计可能是「冷启动保护期」——前 100 条 Episode 的衰减速率降低（\`λ=0.05\` 而非默认 0.1），让早期记忆有更长的存活时间，帮助更快建立初步画像。
+冷启动时 \`decay_all()\` 处理 0 行——但值得设计的问题是：**第一条记忆的衰减从何时开始？** 当前系统的设计是「从创建开始」——第一条情节创建后就进入衰减曲线。但更好的设计可能是「冷启动保护期」——前 100 条情节的衰减速率降低（\`λ=0.05\` 而非默认 0.1），让早期记忆有更长的存活时间，帮助更快建立初步画像。
 
 > 📌 **交叉引用**：画像构建机制详见 [q2.12 人物画像]；画像更新策略详见 [q2.16 画像更新]；事实抽取管线详见 [q2.1 事实抽取]；检索与召回详见 [q2.14 混合检索策略]。
 
@@ -3672,7 +3672,7 @@ ForgettingEngine 在冷启动时的行为与热状态完全相同——只是处
 
 | 参数 | 默认值 | 冷启动影响 |
 |:-----|:------:|:----------|
-| \`default_importance\` | 0.5 | 新 Episode 的默认重要性——冷启动下所有记忆同等重要 |
+| \`default_importance\` | 0.5 | 新情节的默认重要性——冷启动下所有记忆同等重要 |
 | \`default_decay_lambda\` | 0.1 | 冷启动保护期建议降低至 0.05 |
 | \`strengthen_boost\` | 0.3 | 早期记忆的隐式升温幅度——冷启动时 boost 尤其重要 |
 | \`recall_threshold\` | 0.1 | 冷启动后第一条记忆的强度从 1.0 降到 0.1 约需 23 小时 |
@@ -3680,7 +3680,7 @@ ForgettingEngine 在冷启动时的行为与热状态完全相同——只是处
 > 🟢 置信度: 0.85`,
     l3: `### 当前方案局限
 
-1. **无冷启动保护期**：第一条 Episode 的衰减速率（\`λ=0.1\`）与第 1000 条相同。用户在早期建立的初步记忆与其他记忆一样快速衰减，导致「刚建立初步印象就忘记了」的体验。合理的保护期（前 100 条 \`λ=0.05\`）可以让早期记忆存活更久，帮助用户更快建立对记忆系统的信任。
+1. **无冷启动保护期**：第一条情节的衰减速率（\`λ=0.1\`）与第 1000 条相同。用户在早期建立的初步记忆与其他记忆一样快速衰减，导致「刚建立初步印象就忘记了」的体验。合理的保护期（前 100 条 \`λ=0.05\`）可以让早期记忆存活更久，帮助用户更快建立对记忆系统的信任。
 
 2. **无冷启动引导体验**：Profile 页的空状态虽然描述了当前状态和后续行为，但没有主动引导用户提供画像信息。一个结构化的冷启动对话（「让我先了解一下你：你喜欢什么编程语言？你主要用什么工具？）可以显著加速画像形成，但需要专门的冷启动对话策略模块。
 
@@ -3767,7 +3767,7 @@ flowchart TD
 
 **冲突检测**是触发式的精准清理——当一条新事实与已有事实冲突时，旧事实被强制降权。这就是为什么过时偏好不会长期污染系统：用户说一次「我现在用 React」就足以对旧事实「用户 使用 Vue」施加一次 significant 打击（-\`0.2\` 置信度）。
 
-**增强机制**是逆向选择——被使用的记忆得到加强。一条事实被 LLM 在对话中引用 → 对应的 Episode 被召回 → \`strengthen()\` 增强其强度。使用的越多，记忆越强。这天然过滤掉了噪声——噪声如果从未被引用，最终衰减至消失。
+**增强机制**是逆向选择——被使用的记忆得到加强。一条事实被 LLM 在对话中引用 → 对应的情节被召回 → \`strengthen()\` 增强其强度。使用的越多，记忆越强。这天然过滤掉了噪声——噪声如果从未被引用，最终衰减至消失。
 
 > 📌 **交叉引用**：冲突检测的核心算法详见 [q2.9 不一致记忆处理]；置信度更新和衰减详见 [q2.7 固化与遗忘]；记忆更新的完整流程详见 [q2.10 定期更新]。
 
@@ -4040,7 +4040,7 @@ def delete_episode(self, episode_id: int) -> bool:
 \`\`\`python
 # src/memory/store.py:185-191
 def set_strength_batch(self, updates: list[tuple[int, float]]) -> None:
-    """批量更新 episode 强度——decay_all 的内部基础设施"""
+    """批量更新情节强度——decay_all 的内部基础设施"""
     with self._db:
         for eid, new_s in updates:
             self._execute(
@@ -4171,7 +4171,7 @@ def add_fact(
 
 注意 \`add_fact()\` 的参数和表结构：只有 subject / relation / object / confidence——没有 \`caused_by\`、\`causal_strength\` 或任何因果边字段。
 
-#### Episode 存储 — 只有时间戳
+#### 情节存储 — 只有时间戳
 
 \`\`\`python
 # src/memory/store.py:373-390
@@ -4431,8 +4431,8 @@ ALTER TABLE facts ADD COLUMN source_type TEXT DEFAULT 'explicit';
 
 | 维度 | 当前行为 | 问题 |
 |:-----|:---------|:-----|
-| importance 初始化 | \`default_importance = 0.5\` 固定值，episode 初始化时写入 | 一段痛苦的 bug 调试记录和「今天天气不错」的 importance 一样 |
-| 衰减速率 | 所有 episode 用相同的 \`default_decay_lambda = 0.1\`（小时级） | 用户当年说「太棒了！我拿到 offer 了」和每天固定的「晚安」衰减速度相同 |
+| importance 初始化 | \`default_importance = 0.5\` 固定值，情节初始化时写入 | 一段痛苦的 bug 调试记录和「今天天气不错」的 importance 一样 |
+| 衰减速率 | 所有情节用相同的 \`default_decay_lambda = 0.1\`（小时级） | 用户当年说「太棒了！我拿到 offer 了」和每天固定的「晚安」衰减速度相同 |
 | 情绪检测 | 无 | 即使 importance 字段可用（影响 composite_score），也没有任何代码设置它为动态值 |
 | 情绪轨迹 | 无 | 系统不知道用户的情绪是上升还是下降 |
 
@@ -4482,7 +4482,7 @@ def add_episode(
     )
 \`\`\`
 
-\`importance\` 参数暴露了但无人调用——\`extract_and_store()\` 在调用 \`add_episode()\` 时不传 importance，所以所有 episode 都使用默认值 \`0.5\`。
+\`importance\` 参数暴露了但无人调用——\`extract_and_store()\` 在调用 \`add_episode()\` 时不传 importance，所以所有情节都使用默认值 \`0.5\`。
 
 #### 对话管线 — 无情绪分析步骤
 
@@ -4659,7 +4659,7 @@ def get_predicate_tag_summary(self, limit: int = 10) -> list[dict[str, object]]:
 \`\`\`python
 # src/memory/forget.py:32-54
 def decay_all(self, lambda_override: float | None = None) -> list[tuple[int, float, float]]:
-    # 遍历所有 episode——不论内容是知识还是偏好
+    # 遍历所有情节——不论内容是知识还是偏好
     # 都用同一套 Ebbinghaus 公式
     # 偏好记忆没有单独的衰减参数
 \`\`\`
@@ -5042,7 +5042,7 @@ access_freq_per_day = access_count / max(0.001, days_since_creation)
 access_freq_norm = tanh(access_freq_per_day / 1.0)
 \`\`\`
 
-tanh 的选择有深意：它天然平滑（无需手动 clamp）且饱和于 1.0（最活跃的记忆 boost 也不会无限增长）。分母的 \`max(0.001, ...)\` 防除零——刚创建 1 秒的 episode 不会崩溃。
+tanh 的选择有深意：它天然平滑（无需手动 clamp）且饱和于 1.0（最活跃的记忆 boost 也不会无限增长）。分母的 \`max(0.001, ...)\` 防除零——刚创建 1 秒的情节 不会崩溃。
 
 **Step 2 — 用进 boost**：
 
@@ -5125,7 +5125,7 @@ consolidation_protect_boost: float = 0.3            # 保护增量
 class ConsolidationCore:
     """日终慢降温引擎——基于时间维度的 importance 渐进衰减。
 
-    每条 episode 在 grace_period 内豁免降温。
+    每条情节在 grace_period 内豁免降温。
     超出窗口后每次 consolidate 调用将 importance 乘以 (1 - cooldown_rate)。
     """
     def __init__(self, store: MemoryStore, config: Settings | None = None):
@@ -5272,7 +5272,7 @@ GlassCortex 的"睡眠"是 24h consolidate 间隔——不是真正的离线批�
 
 **保护衰减（Protect Decay）**：protect_hot 的 boost 不是永久的——引入 \`protect_half_life\` 参数，保护效果随时间指数衰减。如果一条记忆被保护后 30 天没有新召回，+0.3 应逐渐消退至接近 0。
 
-**与情感记忆的联动**：q2.24 讨论了情绪峰值时刻的记忆——这些时刻天然值得更低的 cooldown_rate 和更宽的 protect_window。ConsolidationCore 可以接受一个可选的 \`salience_multiplier\` 来自情绪检测模块，对高情绪权重的 episode 降低有效冷却速率。
+**与情感记忆的联动**：q2.24 讨论了情绪峰值时刻的记忆——这些时刻天然值得更低的 cooldown_rate 和更宽的 protect_window。ConsolidationCore 可以接受一个可选的 \`salience_multiplier\` 来自情绪检测模块，对高情绪权重的情节降低有效冷却速率。
 
 > 置信度：0.85`,
     crossChapterConnections: [

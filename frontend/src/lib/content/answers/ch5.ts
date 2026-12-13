@@ -222,13 +222,13 @@ except Exception as exc:
   // ── q5.2 — 子对话记忆管理 ──
   {
     id: "q5.2",
-    question: "子对话的记忆怎么管理？是作为独立 episode 还是附属于父任务？",
+    question: "子对话的记忆怎么管理？是作为独立情节（episode）还是附属于父任务？",
     chapter: "ch5",
     chapterTitle: "第 5 章：层间交互",
     priority: "P3",
     confidence: { l0: 0.88, l1: 0.85, l2: 0.80, l3: 0.75 },
     overallConfidence: 0.75,
-    l0: 'GlassCortex 没有子对话概念——所有对话在平坦的 event loop 中运行，episode 存储没有层级结构（`episodes` 表不含 `parent_id` 字段），Planner 生成的子任务（`SubTaskSchema`）执行完成后产生的记忆不会标记"属于哪个父任务"。当前系统采用**隐式软关联**策略：同一 `session_id` 下产生的 episode 天然"共享一个对话空间"，但没有显式的父子关系。如果要支持子对话，推荐**独立 episode + 父指针**模式——子对话有自己的 episode ID，通过 `parent_id` 链接回父任务。',
+    l0: 'GlassCortex 没有子对话概念——所有对话在平坦的 event loop 中运行，情节存储没有层级结构（`episodes` 表不含 `parent_id` 字段），Planner 生成的子任务（`SubTaskSchema`）执行完成后产生的记忆不会标记"属于哪个父任务"。当前系统采用**隐式软关联**策略：同一 `session_id` 下产生的情节天然"共享一个对话空间"，但没有显式的父子关系。如果要支持子对话，推荐**独立情节 + 父指针**模式——子对话有自己的情节 ID，通过 `parent_id` 链接回父任务。',
     l1: `你在图书馆做课题研究。你在桌上摊开三本书（三个子任务）——每本书里你都夹了便签（子任务的记忆）。问题来了：这些便签是该留在对应的书里（附属于父任务），还是统一贴到你的笔记本上（独立记录但标注来源）？
 
 GlassCortex 当前的做法是：**不管你看的什么书，所有便签都贴在同一本笔记本上**——顺序排列，一本接一本，没有书签告诉你哪条笔记是从哪本书摘出来的。
@@ -247,7 +247,7 @@ def add_episode(
 ) -> int:
 \`\`\`
 
-没有 \`parent_id\`、没有 \`session_id\`、没有 \`task_id\`。episode 记录自己的内容（\`content\`）、重要性（\`importance\`）、衰减率（\`lambda\`），但**不记录自己属于哪个上下文**。调用方 \`ChatEngine._store_episode()\`（[engine.py](/src/chat/engine.py)）在每次用户交互后调用它——新 episode 追加到列表末尾，没有任何层级关系。
+没有 \`parent_id\`、没有 \`session_id\`、没有 \`task_id\`。情节记录自己的内容（\`content\`）、重要性（\`importance\`）、衰减率（\`lambda\`），但**不记录自己属于哪个上下文**。调用方 \`ChatEngine._store_episode()\`（[engine.py](/src/chat/engine.py)）在每次用户交互后调用它——新情节追加到列表末尾，没有任何层级关系。
 
 ### Planner 产生子任务，但记忆不跟随
 
@@ -261,15 +261,15 @@ class PlanGenerateResponse(BaseModel):
     confidence: float
 \`\`\`
 
-\`SubTaskSchema\`（[schemas.py:618](/api/schemas.py)）包含子任务的 id、描述、前置依赖列表。这个计划会被返回给前端展示，但后续的对话（子任务的执行过程）产生的 episode 不会带上 \`subtask_id\` 或 \`parent_task_id\`。Planner 的记忆层和 ChatEngine 的记忆层之间没有任何结构性链接——它们共享同一个 \`episodes\` 表，但看不出哪些 episode 属于"哪个任务上下文"。
+\`SubTaskSchema\`（[schemas.py:618](/api/schemas.py)）包含子任务的 id、描述、前置依赖列表。这个计划会被返回给前端展示，但后续的对话（子任务的执行过程）产生的情节不会带上 \`subtask_id\` 或 \`parent_task_id\`。Planner 的记忆层和 ChatEngine 的记忆层之间没有任何结构性链接——它们共享同一个 \`episodes\` 表，但看不出哪些情节属于"哪个任务上下文"。
 
 ### 三条可能的路径
 
 | 策略 | 做法 | 当前状态 | 代价 |
 |------|------|:--------:|:----:|
-| 平坦存储（无归属） | 所有 episode 混在一起，通过语义搜索定位 | ✅ 当前实现 | 无法按任务维度过滤/查询 |
-| 隐式归属（session_id 软关联） | episode 不显式标记，但同一 session 内的天然归为一组 | 🟡 部分（pipeline_trace 有 session_id，episode 没有） | session 可能跨越多个任务 |
-| 显式归属（parent_id） | episode 增加 parent_id 字段，子任务记忆可追溯 | ❌ 未实现 | 字段开销 + 查询复杂度 |
+| 平坦存储（无归属） | 所有情节混在一起，通过语义搜索定位 | ✅ 当前实现 | 无法按任务维度过滤/查询 |
+| 隐式归属（session_id 软关联） | 情节不显式标记，但同一 session 内的天然归为一组 | 🟡 部分（pipeline_trace 有 session_id，情节没有） | session 可能跨越多个任务 |
+| 显式归属（parent_id） | 情节增加 parent_id 字段，子任务记忆可追溯 | ❌ 未实现 | 字段开销 + 查询复杂度 |
 
 > 置信度：0.85`,
     l2: `### 深入分析：三种层级的记忆归属
@@ -285,8 +285,8 @@ id | content | importance | lambda | faiss_id | timestamp
 没有 \`session_id\`、\`task_id\`、\`parent_id\`。每次 \`add_episode()\` 追加一行——你无法回答"这条记忆是哪个子任务的产出"。
 
 影响面：
-- \`RecallEngine.recall()\`（[recall.py:42](/src/memory/recall.py)）用 query embedding 做 FAISS 搜索——搜到的 episode 按分数排序。如果用户同时进行两个子任务（A 和 B），任务 A 的查询可能会搜到任务 B 产生的记忆，因为两者在向量空间中接近
-- 没有过滤条件，召回结果可能混入不属于当前任务上下文的 episode
+- \`RecallEngine.recall()\`（[recall.py:42](/src/memory/recall.py)）用 query embedding 做 FAISS 搜索——搜到的情节按分数排序。如果用户同时进行两个子任务（A 和 B），任务 A 的查询可能会搜到任务 B 产生的记忆，因为两者在向量空间中接近
+- 没有过滤条件，召回结果可能混入不属于当前任务上下文的情节
 - 用户说"忘了刚才那个子任务的事吧"——系统无法"选择性遗忘"某个子任务的记忆
 
 #### 层级 1：隐式归属（session_id 软关联）
@@ -307,7 +307,7 @@ CREATE TABLE pipeline_trace (
 
 如果 \`episodes\` 表也增加 \`session_id\`，就可以做到：
 - 按 session 过滤记忆召回
-- 同一 session 内的 episode 天然组合
+- 同一 session 内的情节天然组合
 - 新 session 开始时"清空"上一 session 的干扰
 
 但 \`session_id\` 的粒度太粗——单次对话 session 可能包含多个子任务。用户可能在一个 session 中先后"查资料"、"写总结"、"翻译段落"——这三个子任务混在同一个 session_id 下，依然无法区分。
@@ -328,13 +328,13 @@ def add_episode(
     decay_lambda: float,
     faiss_id: int | None = None,
     task_id: str | None = None,       # ← 新增：Planner 的子任务 ID
-    parent_id: int | None = None,     # ← 新增：父 episode ID（子对话引用）
+    parent_id: int | None = None,     # ← 新增：父情节 ID（子对话引用）
 ) -> int:
 \`\`\`
 
 两个新增字段用途不同：
 - \`task_id\`：映射到 \`SubTaskSchema.id\`。用于查询"执行这个子任务产生了哪些记忆"。
-- \`parent_id\`：指向父 episode ID。用于子对话场景——子对话产生的 episode 通过 \`parent_id\` 链接到触发子对话的那条消息的 episode。
+- \`parent_id\`：指向父情节 ID。用于子对话场景——子对话产生的情节通过 \`parent_id\` 链接到触发子对话的那条消息的情节。
 
 \`\`\`mermaid
 %% title: 图：平坦存储 vs 层级存储对比
@@ -367,7 +367,7 @@ flowchart LR
 
 即使增加了层级字段，另一个问题随之而来：**召回时，子任务的记忆应该只搜子任务的、还是包括父任务的？**
 
-假设用户正在执行子任务 A（查北京天气），FAISS 搜索 query 是"北京天气"。如果系统搜到了另一条 episode——用户上周在同一 session 里查上海天气的记录（子任务 B 的记忆）——应该返回吗？
+假设用户正在执行子任务 A（查北京天气），FAISS 搜索 query 是"北京天气"。如果系统搜到了另一条情节——用户上周在同一 session 里查上海天气的记录（子任务 B 的记忆）——应该返回吗？
 
 - 如果严格按 \`task_id\` 过滤，可能错过相关背景
 - 如果不按 \`task_id\` 过滤，不同子任务的记忆混杂
@@ -377,9 +377,9 @@ flowchart LR
 > 置信度：0.80`,
     l3: `### 当前行业实践
 
-**OpenAI 的 Threads（Assistants API）** 是目前最成熟的子对话记忆管理方案。每个 Thread 是一个独立的对话上下文，消息属于某个 Thread，Thread 可以通过 \`tool_call\` 触发子 Thread（Function Calling 的嵌套调用）。每个 Thread 的记忆是**完全隔离的**——子 Thread 看不到父 Thread 的历史，父 Thread 也看不到子 Thread 的内部步骤。这是"独立 episode"模式的极端版本：不仅隔离存储，还隔离上下文窗口。
+**OpenAI 的 Threads（Assistants API）** 是目前最成熟的子对话记忆管理方案。每个 Thread 是一个独立的对话上下文，消息属于某个 Thread，Thread 可以通过 \`tool_call\` 触发子 Thread（Function Calling 的嵌套调用）。每个 Thread 的记忆是**完全隔离的**——子 Thread 看不到父 Thread 的历史，父 Thread 也看不到子 Thread 的内部步骤。这是"独立情节"模式的极端版本：不仅隔离存储，还隔离上下文窗口。
 
-**LangGraph** 提供了更灵活的层级管理：节点（Node）是计算单元，边（Edge）定义状态流向。每个节点可以有自己的"记忆状态"，通过 \`StateGraph\` 的 \`state\` 参数传递。节点结束后，其状态可以选择"合并到全局状态"或"丢弃"。这相当于给了开发者选择"独立 episode（不合并）"还是"附属于父任务（合并）"的能力。
+**LangGraph** 提供了更灵活的层级管理：节点（Node）是计算单元，边（Edge）定义状态流向。每个节点可以有自己的"记忆状态"，通过 \`StateGraph\` 的 \`state\` 参数传递。节点结束后，其状态可以选择"合并到全局状态"或"丢弃"。这相当于给了开发者选择"独立情节（不合并）"还是"附属于父任务（合并）"的能力。
 
 **Anthropic's Contextual Retrieval** 采取了另一种思路：不为记忆建立层级结构，而是在每条记忆写入时用 LLM 生成一段"为什么这条记忆会被需要"的上下文说明（Provenance）。召回时靠这段说明来判断记忆是否属于当前上下文——而不是靠字段过滤。这是从"结构解决"转向"语义解决"。
 
@@ -388,10 +388,10 @@ flowchart LR
 一个务实的演进路径（不破坏现有平坦结构）：
 
 1. **第一步：episodes 表增加 \`session_id\`**。最小的侵入改动——复用已有的 session 生命周期。代价最低，收益可见：召回时可以按 session 过滤减少干扰。
-2. **第二步：增加 \`task_id\` 字段**。待 Planner 的子任务能力稳定后（当前 \`generate-plan\` 只返回计划但不跟踪执行），在 episode 写入时通过 \`ChatEngine._store_episode()\` 传递当前活跃子任务的 ID。
-3. **第三步：增加 \`parent_id\` 支持子对话**。只在显式创建子对话的场景下使用——比如用户说"帮我查一下具体细节"触发子对话时。子对话的起始 episode 带上 \`parent_id\`。
+2. **第二步：增加 \`task_id\` 字段**。待 Planner 的子任务能力稳定后（当前 \`generate-plan\` 只返回计划但不跟踪执行），在情节写入时通过 \`ChatEngine._store_episode()\` 传递当前活跃子任务的 ID。
+3. **第三步：增加 \`parent_id\` 支持子对话**。只在显式创建子对话的场景下使用——比如用户说"帮我查一下具体细节"触发子对话时。子对话的起始情节带上 \`parent_id\`。
 
-三步都是向后兼容的——现有 episode 的 \`session_id\`/ \`task_id\`/ \`parent_id\` 为 NULL，不影响已存储数据的读取和召回。
+三步都是向后兼容的——现有情节的 \`session_id\`/ \`task_id\`/ \`parent_id\` 为 NULL，不影响已存储数据的读取和召回。
 
 但一个更深的思考：**记忆归属问题本质上不是存储问题，是召回策略问题**。存储上标记了父子关系，但如果召回时不利用这个标记（或者错误地利用），有和无没有区别。真正需要的是一个"分层召回"策略：
 
@@ -535,7 +535,7 @@ class BudgetAllocator:
 3. **history**（中）——当前用户消息必须保留
 4. **tools**（低）——当前未启用
 
-但当前系统把优先级**硬编码在溢出策略里**而不是分配逻辑中。"prioritize" 策略是按相关度排序记忆而不是按层排序——意味着一条低相关的 fact 可能比一条重要的 episode 更容易被丢弃，而不管它来自哪个层。
+但当前系统把优先级**硬编码在溢出策略里**而不是分配逻辑中。"prioritize" 策略是按相关度排序记忆而不是按层排序——意味着一条低相关的 fact 可能比一条重要的情节更容易被丢弃，而不管它来自哪个层。
 
 #### 组件 3：预算利用率反馈
 

@@ -577,9 +577,9 @@ CREATE TABLE episodes (
 );
 \`\`\`
 
-每条 episode **已经有独立的 \`lambda\` 字段**——理论上可以给永久信息设 0.0（不衰减）、给临时信息设 1.0（快速衰减）。但 \`src/memory/store.py:130 add_episode()\` 的每次调用都只传了 \`settings.default_decay_lambda\`（统一值）。没有 \`category\` 参数、没有 \`ttl\` 参数、没有区分"这是一句偏好"和"这是一个临时指令"的逻辑。
+每条情节（episode）**已经有独立的 \`lambda\` 字段**——理论上可以给永久信息设 0.0（不衰减）、给临时信息设 1.0（快速衰减）。但 \`src/memory/store.py:130 add_episode()\` 的每次调用都只传了 \`settings.default_decay_lambda\`（统一值）。没有 \`category\` 参数、没有 \`ttl\` 参数、没有区分"这是一句偏好"和"这是一个临时指令"的逻辑。
 
-\`forget.py:25 current_strength()\` 的衰减面也对所有 episode 一视同仁：
+\`forget.py:25 current_strength()\` 的衰减面也对所有情节一视同仁：
 
 > strength = initial × e^(-λ × Δt)
 
@@ -610,7 +610,7 @@ ALTER TABLE episodes ADD COLUMN category TEXT DEFAULT 'standard';
 ALTER TABLE episodes ADD COLUMN ttl REAL;  -- Unix timestamp，NULL = 永不过期
 \`\`\`
 
-新字段完全可选——不设 \`category\` 的条目行为不变（默认走标准衰减）。已有 400+ 条 episode 不受影响。
+新字段完全可选——不设 \`category\` 的条目行为不变（默认走标准衰减）。已有 400+ 条情节不受影响。
 
 #### 2. 引擎——三分支 \`current_strength()\`
 

@@ -4,7 +4,7 @@
 > **标准叫法原则**：中文为主 + 首次英文括号（用户 2026-12-13 sign-off）。
 > **英文括号规则**（2026-12-13 用户确认）：每个章节内该术语**首次出现**时标注英文原文「固化（consolidation）」，同章后续只用中文。
 > **计数口径**：下表「变体分布」为 `grep` 匹配**行数**（含派生词，如 `token` 匹配 `tokens`/`token_ledger`），是分布指标而非精确词频。精确替换须在统一批逐处判断上下文。
-> **最后更新**：2026-12-13（Phase 66 Batch 160）
+> **最后更新**：2026-12-13（Phase 66 Batch 161）
 
 ---
 
@@ -107,7 +107,15 @@
 
 **10. 事实** — 标准：事实（fact）。ch2 347/231、ch1 53/18、ch8 50/33 中英混用。统一为「事实（fact）」。
 
-**11. 情节** — 标准：情节（episode）。当前**全英文**（情节=0，episode ch1 18/ch2 107/ch5 40/ch6 30）。须补中文叫法「情节（episode）」，与「事实（fact）」区分（语义记忆 vs 情节记忆）。
+**11. 情节** — 标准：情节（episode）✅ B161 已统一
+| 章 | 情节 | episode |
+|:--:|:--:|:--:|
+| ch1 | 8 | 代码符号保留 |
+| ch2 | 40 | 代码符号保留 |
+| ch5 | 27 | 代码符号保留 |
+| ch6 | 3 | 代码符号保留 |
+
+→ B161 已统一（78 处正文）：英文 `episode`/`Episode`/`episodes` →「情节」，每章首次英文括号「情节（episode）」。代码符号保留（`add_episode()`/`delete_episode()`/`get_episodes_by_faiss_id()`/`get_all_episodes()`/`_store_episode()`/`episodes` 表/`episode_id`/`source_episode_id`/`episode` 变量/类型 `episode: Episode`/SQL `CREATE TABLE episodes`/字符串字面量 `"episode"`/mermaid `episode:` 节点标签等）。与「事实（fact）」区分（语义记忆 vs 情节记忆）。
 
 **12. 意图** — 标准：意图（intent）。ch3 180/68、ch8 21/22 中英混用。统一为「意图（intent）」。
 
