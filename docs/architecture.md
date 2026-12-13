@@ -1,6 +1,6 @@
 # 架构文档
 
-> 最后更新: 2026-12-11 (Phase 70 Batch 12 — DocumentRetriever 测试补齐 · RAG 支柱 B1-B12)
+> 最后更新: 2026-12-13 (Phase 1000 Batch 167 — 文档全量同步 · 补 Phase 71 MCP / Phase 72 正课 / 治理批 161-166)
 
 ## 系统架构图
 
@@ -518,6 +518,16 @@
 | MCP 工具调用后端演示 server | ✅ 完成 | 2026-12-11 | `api/routers/mcp.py` ⭐ — `GET /mcp/tools` 工具注册表（memory_search + document_search 的 name/description/inputSchema）+ `POST /mcp/call` 工具调用（内部路由 `RecallEngine.recall()` / `DocumentRetriever.search()`）· 自研轻量 MCP 结构零 mcp 依赖 · `api/schemas.py` McpToolInfo/McpToolCallRequest/McpToolCallResponse — Phase 71 Batch 1 |
 | MCP 工具调用前端沙盒 | ✅ 完成 | 2026-12-11 | `frontend/src/components/mcp/McpShell.tsx` ⭐ — 两栏操作面（左工具注册表 + 右手动调用，原始 JSON 结果 + 503 禁用态）· `app/mcp/page.tsx` Server Component · `lib/api/types-mcp.ts` 三类型 + `client.ts` listMcpTools/callMcpTool · navLinks `/mcp` 导航 — Phase 71 Batch 2 |
 | MCP 工具调用决策链（R16） | ✅ 完成 | 2026-12-11 | `api/routers/chat.py` 埋点 `tool_calls`（memory_search=recall 降级前命中数 + document_search=rag_grounding 看开关）注入 `api_trace["tool_calls"]`（非流式+流式双路径）· `ProcessDrawer.tsx` R16「工具调用决策链」分节 — Phase 71 Batch 3 |
+| MCP 审查收尾 | ✅ 完成 | 2026-12-12 | `McpShell.tsx` threshold 构造 `Number.isFinite`（修 0 篡改）+ `test_stream.py` 流式 done 合并 tool_calls 断言 — Phase 71 Batch 4 |
+| Ch3/Ch4 MCP 伏笔兑现 | ✅ 完成 | 2026-12-12 | `ch3.ts` q3.7（5 处）+ `ch4.ts` q4.3（2 处）「MCP Server（未来）」→ 引用 Phase 71 已交付 `api/routers/mcp.py`（TOOL_REGISTRY + /mcp/tools + /mcp/call）— Phase 72 Batch 1 |
+| Ch7 q7.7 工具调用正课 | ✅ 完成 | 2026-12-12 | `ch7.ts` 新增 q7.7 四层正课（工具调用透明化），兑现 ch3/ch4 交叉引用 — Phase 72 Batch 2 |
+| Ch1/Ch5 RAG 正课 | ✅ 完成 | 2026-12-12 | `ch1.ts` q1.18（文档检索片段进入上下文组装）+ `ch5.ts` q5.7（文档检索追踪与质量感知）— Phase 72 Batch 3 |
+| Phase 72 对抗审查收尾 | ✅ 完成 | 2026-12-12 | spawn 子 agent 对抗式跨批审查（1 🔴 + 4 🟠 锚点漂移 + 3 🟡）当场核实修复 — Phase 72 Batch 4 |
+| 审查修复 A（🔴 紧急） | ✅ 完成 | 2026-12-12 | `IndexManager.load()` faiss_id 复用冲突（`index.size`→`max(_vectors.keys())+1`）+ `DocumentRetriever.search()` 相似度降序重排 — Phase 1000 Batch 162 |
+| 审查修复 B（🟠 安全硬化） | ✅ 完成 | 2026-12-12 | `_bounded_float` finite 检查 + `_bounded_bool` 强化 + upload 扩展名白名单/分块读 413 + 前端 topK/阈值 `Number.isFinite` — Phase 1000 Batch 163 |
+| 审查修复 C（🟡 打磨） | ✅ 完成 | 2026-12-13 | `_bounded_int` 夹取测试 + `documents_count`→`doc_chunks_count` 命名 + 「五端点」→「六端点」文档修正 — Phase 1000 Batch 164 |
+| Issue ID 冻结 + 规则 19/20/21 | ✅ 完成 | 2026-12-13 | master-backlog Issue ID 冻结（I-100~I-123 去编号）+ CLAUDE.md 规则 19/20/21 三条流程防呆落地 — Phase 1000 Batch 165 |
+| learn 正课 file:line 锚点全量 sweep | ✅ 完成 | 2026-12-13 | 45 处锚点修正（markdown 链接 25 + 裸/范围引用 19 + TokenLedger call_point 事实修正）覆盖 ch1/ch2/ch5/ch6/ch7/ch8 — Phase 1000 Batch 166 |
 
 ## 架构决策记录
 
@@ -647,7 +657,7 @@
 2. 英文副标题：See How AI Remembers, Thinks, and Plans
 3. 中文价值主张：逐层解剖 AI Robot 工作原理
 4. 核心能力从"L0-L10 十层透明化"重新组织为**四大支柱**：记忆与遗忘 / 上下文工程 / Token 监控与节省 / Planner 意图识别与任务规划
-5. 远期能力：MCP 工具调用（RAG 检索增强已由 Phase 70 启动交付）
+5. 远期能力：MCP 工具调用（已由 Phase 71 交付）+ RAG 检索增强（已由 Phase 70 交付）
 6. 明确边界：不越界做基模推理透明化或通用 Agent 框架
 
 **备选方案及放弃理由**：
@@ -716,7 +726,7 @@
 
 ## 设计原则
 
-- **边界明确**：AI Robot 认知层透明化 — 上下文工程 / 记忆与遗忘 / Token 监控与节省 / Planner 意图识别与任务规划。远期：MCP（RAG 检索增强已由 Phase 70 交付）。不越界做基模推理透明化或通用 Agent 框架
+- **边界明确**：AI Robot 认知层透明化 — 上下文工程 / 记忆与遗忘 / Token 监控与节省 / Planner 意图识别与任务规划。MCP 工具调用（Phase 71 交付）+ RAG 检索增强（Phase 70 交付）。不越界做基模推理透明化或通用 Agent 框架
 - **可解释性优先**：消息旅程四阶段卡片是核心叙事入口，每张卡片用自然语言摘要 + 大号数字，展开后展示技术细节
 - **四支柱并行推进**：每支柱独立交付、独立验证，横切能力（消息旅程/模型推理/可观测性）穿插其中
 - **在哪层解剖就在哪层控制**：参数控制权跟随认知层走，不做独立配置面板

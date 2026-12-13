@@ -1,6 +1,6 @@
 # 交接断点板（Handoff Board）
 
-> 最后更新: 2026-12-13 (Phase 1000 Batch 166 治理 · learn 正课 file:line 锚点全量 sweep)
+> 最后更新: 2026-12-13 (Phase 1000 Batch 167 治理 · 文档全量同步)
 > **规则**：每批 commit 前更新本文件「当前断点」段。新会话首条读本文件即知断点，**无需再记接头暗号**。
 > 快速查看：`make handoff` 打印当前断点段。`make check-docs` 基线会自动浮出 `🔖 当前断点` 行（SessionStart hook 每次重启都跑 → 重启即见，无需记暗号），并在断点板落后于需求日志时告警。
 
@@ -8,21 +8,18 @@
 
 ## 🔖 当前断点（下一步直接做这个）
 
-**Phase 1000 Batch 166 已闭环 ✅（治理：learn 正课 file:line 锚点全量 sweep）** — 45 处锚点修正（markdown 链接 25 + 裸/范围引用 19 + TokenLedger call_point 事实修正），覆盖 ch1/ch2/ch5/ch6/ch7/ch8 六文件。全量重扫 0 残留 · tsc 0 · vitest 1865（零新增）。
+**Phase 1000 Batch 167 已闭环 ✅（治理：文档全量同步）** — architecture 补 10 条实现现状（Phase 71 B4 / Phase 72 B1-B4 / 治理 162-166）+ ADR-011/设计原则「MCP 远期」修正 + lessons-learned 新增 LRN-071/072 + pitfalls 补锚点漂移 + methodology 刷日期戳。4 文档文件零代码变更。
 
-**下一步（新会话第一件事 = 文档全量同步，用户 12-13 明确要求）**：
-- `docs/architecture.md` 最后更新停在 12-11（Phase 70 Batch 12），Batch 161-166 未同步（Phase 71 MCP / Phase 72 正课 / 治理批 163-166）。
-- `docs/lessons-learned.md` 最新 LRN 停在 LRN-2026-066（7 月），对抗审查盲区 / Issue ID 冻结 / 锚点 stale 等经验未沉淀。
-- `docs/pitfalls.md` 缺「file:line 锚点随源码推移漂移」的坑。
-- 检查 CLAUDE.md「工程规则」vs「协作纪律」两段编号（各有 16-21）是否需澄清。
-
-**另待确认**：docs 历史层 `B[0-9]` 简写大清理（5,824 处）。
+**下一步（待用户 sign-off 的 2 项决策）**：
+1. CLAUDE.md「工程规则」vs「协作纪律」两段编号各有 16-21，存在引用歧义。现有做法（methodology 加「工程规则 N」前缀）已够用；若要彻底澄清可给协作纪律编号加「纪律」前缀——需用户确认（规则 15）。
+2. docs 历史层 `B[0-9]` 简写大清理（5,824 处）——考古层，待确认是否执行。
 
 - **L5 拉通**：B163→164 已拉通并复位（累积 0/2）。
 - **剩余远期 4 项**（Phase 72 完结后待排）：C9 i18n（大）· Q2 内容准确性 · Q3 前端架构 · Q4 DevOps。
 
 ## 📌 上一步完成
 
+- **Phase 1000 Batch 167** — 治理：文档全量同步。architecture 补 10 条实现现状 + ADR-011/设计原则「MCP 远期」修正 + lessons-learned 新增 LRN-071/072 + pitfalls 补锚点漂移 + methodology 刷日期戳。4 文档文件，零代码变更。
 - **Phase 1000 Batch 166** — 治理：learn 正课 file:line 锚点全量 sweep（45 处，覆盖 ch1/ch2/ch5/ch6/ch7/ch8）。
 - **Phase 1000 Batch 165** — 治理：Issue ID 冻结（master-backlog 头部声明 + I-161 去编号）+ CLAUDE.md 规则 19/20/21 + methodology.md 落地。纯文档。
 - **Phase 1000 Batch 164** — 审查修复 C（🟡 打磨）。`_bounded_int` 夹取测试 3 用例 + `documents_count`→`doc_chunks_count` 命名 + roadmap/research-strategy「五端点」→「六端点」。pytest 1418（+3）· 前端零改动。
