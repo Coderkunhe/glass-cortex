@@ -1625,7 +1625,7 @@ graph TD
 当前实现中，跨轮信息携带集中在 \`src/chat/engine.py\` 的 \`_build_system_prompt()\` 方法中。每一轮对话，该方法都从零开始组装上下文：
 
 \`\`\`python
-# src/chat/engine.py:76 — _build_system_prompt 实际实现（简化）
+# src/chat/engine.py:111 — _build_system_prompt 实际实现（简化）
 def _build_system_prompt(self, recalled, context_window_size=4096, ...):
     base_header = "你是一个有记忆的 AI 助手。"
     closing = "请参考这些记忆和事实与用户自然地交流..."
@@ -2019,7 +2019,7 @@ graph LR
 
 **自然语言优先**：推理过程、模糊知识、用户原始输入、元说明——这些信息依赖模型的语义理解，自然语言直接且高效。
 
-**混合编码**（最推荐）：用结构化框架组织信息骨架（标题、分区、元数据标签），用自然语言填充内容血肉。GlassCortex 的 \`_build_system_prompt()\`（src/chat/engine.py:76）就是这种模式——系统指令用自然语言，但召回记忆按 episode/fact/summary 三区结构化组织。`,
+**混合编码**（最推荐）：用结构化框架组织信息骨架（标题、分区、元数据标签），用自然语言填充内容血肉。GlassCortex 的 \`_build_system_prompt()\`（src/chat/engine.py:111）就是这种模式——系统指令用自然语言，但召回记忆按 episode/fact/summary 三区结构化组织。`,
     l2: `在 GlassCortex 中，结构化与非结构化的效率差异贯穿多个数据路径。
 
 ### 调用层：各分区的格式占比
@@ -2048,7 +2048,7 @@ graph LR
 **工程结论**：结构化编码的 token 效率优势在**高频调用场景**（每次节省 10-50 token，累积数百轮）才显著。在低频场景，直接使用自然语言更简单可靠。
 
 - \`ContextPartitions\` 分区模型：src/context/partition.py:34-80
-- \`_build_system_prompt()\` 混合格式组装：src/chat/engine.py:76-150
+- \`_build_system_prompt()\` 混合格式组装：src/chat/engine.py:111-205
 - \`TokenUsage\` 计量结构：src/token_ledger.py:10-30`,
     l3: `结构化 vs 非结构化编码的选择牵涉几个深层议题。
 
@@ -2187,7 +2187,7 @@ System prompt 膨胀不是不可避免的。以下五条策略按「破坏性」
 - **Core**：角色定义、最通用规则（输出格式、安全约束）——每轮固定注入，生命周期最长
 - **Plugin**：按需加载的指令块（工具定义、特殊场景规则、few-shot 示例）——只有触发条件才注入
 
-GlassCortex 当前的 \`_build_system_prompt()\`（\`src/chat/engine.py:76\`）是硬编码的线性拼接——一个 \`base_header\`、一个 \`closing\`，中间是召回的对话记忆和事实。没有分层结构。每条新能力都会直接追加到 \`base_header\` 或 \`closing\`，日积月累自然膨胀。
+GlassCortex 当前的 \`_build_system_prompt()\`（\`src/chat/engine.py:111\`）是硬编码的线性拼接——一个 \`base_header\`、一个 \`closing\`，中间是召回的对话记忆和事实。没有分层结构。每条新能力都会直接追加到 \`base_header\` 或 \`closing\`，日积月累自然膨胀。
 
 一个分层重构的伪代码示意：
 
@@ -2412,7 +2412,7 @@ Google 和斯坦福的联合研究团队在 2023 年发表了这一现象的正�
 
 ### 内容排序的隐式对策
 
-\`_build_system_prompt()\`（src/chat/engine.py:76）的组装顺序天然利用了位置优势：
+\`_build_system_prompt()\`（src/chat/engine.py:111）的组装顺序天然利用了位置优势：
 
 | 位置 | 内容 | 重要性 | 利用的效应 |
 |:----:|------|:------:|:---------:|
@@ -2426,7 +2426,7 @@ Google 和斯坦福的联合研究团队在 2023 年发表了这一现象的正�
 
 ### 溢出策略的间接缓解
 
-\`simulate_overflow()\` 的三种策略（src/context/overflow_sim.py:108）处理的是"内容太多"的问题，但这些策略也间接影响了位置偏置：
+\`simulate_overflow()\` 的三种策略（src/context/overflow_sim.py:113）处理的是"内容太多"的问题，但这些策略也间接影响了位置偏置：
 
 - **Truncate（FIFO 截断）**：丢弃最早的内容，保留最新的。这会让窗口中的内容集中在靠后的位置——末尾注意力高，但开头如果被丢弃了系统指令，整段对话的基础框架就会受损。
 - **Prioritize（相关度优先）**：按相关性排序后丢弃低分内容，保留最重要的。这最有希望缓解 lost-in-the-middle——高相关度记忆被前置，低相关度被丢弃而不是堆积在中间。
@@ -2437,8 +2437,8 @@ Google 和斯坦福的联合研究团队在 2023 年发表了这一现象的正�
 当前设计没有专门针对 lost-in-the-middle 的缓解——没有一个机制说"把最重要的 3 条记忆放到开头"或"在中间区域重复关键信息"。这属于远期上下文治理规划的内容。
 
 - 上下文分区排序：src/context/partition.py:34-80
-- 系统提示词组装：src/chat/engine.py:76-150
-- 溢出策略三方案：src/context/overflow_sim.py:108-290`,
+- 系统提示词组装：src/chat/engine.py:111-205
+- 溢出策略三方案：src/context/overflow_sim.py:113-299`,
     l3: `「迷失中间」问题牵涉到 LLM 架构的深层次设计取舍。
 
 ### 模型差异：不是所有模型都一样
@@ -2566,14 +2566,14 @@ GlassCortex 当前采用了 **Markdown 风格的自然语言**——\\\`\\\`_bui
 | JSON | \`{"role":"assistant","tone":"friendly"}\` | ~14 | ⭐⭐ | 结构化检索、API 返回 |
 | XML | \`<role>assistant</role><tone>friendly</tone>\` | ~16 | ⭐ | 标签丰富的结构化数据 |
 
-以 GlassCortex 的实际组装逻辑为例：\\\`_build_system_prompt()\\\`（src/chat/engine.py:76）构建出的系统提示词如果在当前 Markdown 基础上改为 JSON/XML 编码，总计多消耗约 40-60% 的 token——对于一个典型加载 10 条记忆、每条约 20 个词的场景，额外开销约 100-300 token。按 4K 窗口计算，这是窗口总量的 2.5%-7.5%。
+以 GlassCortex 的实际组装逻辑为例：\\\`_build_system_prompt()\\\`（src/chat/engine.py:111）构建出的系统提示词如果在当前 Markdown 基础上改为 JSON/XML 编码，总计多消耗约 40-60% 的 token——对于一个典型加载 10 条记忆、每条约 20 个词的场景，额外开销约 100-300 token。按 4K 窗口计算，这是窗口总量的 2.5%-7.5%。
 
 ### GlassCortex 的实际编码结构
 
 当前项目采用 **简易 Markdown 样式**：
 
 \`\`\`python
-# src/chat/engine.py:76-150（关键段落）
+# src/chat/engine.py:111-205（关键段落）
 lines = ["你是一个有记忆的 AI 助手。", ""]
 # 三区独立注入
 if kept_episodes:

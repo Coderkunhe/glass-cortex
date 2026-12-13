@@ -18,7 +18,7 @@ export const CH5_ANSWERS: Answer[] = [
 
 ### 上下文层能做什么
 
-\`ChatEngine._build_system_prompt()\`（[engine.py:76](/src/chat/engine.py)）是上下文层的入口。它接收 \`recalled: list[dict[str, object]]\`——这是记忆层递过来的原始食材。接着它调用 \`simulate_overflow()\`（[overflow_sim.py:90](/src/context/overflow_sim.py)），输出的 \`OverflowSimResult\` 包含：
+\`ChatEngine._build_system_prompt()\`（[engine.py:111](/src/chat/engine.py)）是上下文层的入口。它接收 \`recalled: list[dict[str, object]]\`——这是记忆层递过来的原始食材。接着它调用 \`simulate_overflow()\`（[overflow_sim.py:113](/src/context/overflow_sim.py)），输出的 \`OverflowSimResult\` 包含：
 
 \`\`\`
 我：
@@ -28,11 +28,11 @@ export const CH5_ANSWERS: Answer[] = [
   usage_pct: float             → 案板用了百分之多少？
 \`\`\`
 
-这些信息被塞进 \`ContextMeta\` 的字段（[schemas.py:62](/api/schemas.py)），带回给调用方。所以上下文层能回答：「东西太多了，我扔掉了 3 条记忆」。这很有用——但这是"量"的信号，不是"质"的信号。
+这些信息被塞进 \`ContextMeta\` 的字段（[schemas.py:139](/api/schemas.py)），带回给调用方。所以上下文层能回答：「东西太多了，我扔掉了 3 条记忆」。这很有用——但这是"量"的信号，不是"质"的信号。
 
 ### 记忆层自己还藏着一份"遗憾报告"
 
-\`RecallEngine.recall()\`（[recall.py:42](/src/memory/recall.py)）在退出前会记录一份 \`RegretAnalysis\`（[recall.py:131](/src/memory/recall.py)），放在 \`self.last_regret\`：
+\`RecallEngine.recall()\`（[recall.py:42](/src/memory/recall.py)）在退出前会记录一份 \`RegretAnalysis\`（[recall.py:185](/src/memory/recall.py)），放在 \`self.last_regret\`：
 
 \`\`\`
 RegretAnalysis:
@@ -84,7 +84,7 @@ graph LR
 
 #### 信号 1：溢出模拟（最强信号）
 
-\`simulate_overflow()\`（[overflow_sim.py:108](/src/context/overflow_sim.py)）是上下文层最强的情报源。它的输入是 \`recalled\` 列表和窗口大小，输出是 \`OverflowSimResult\`：
+\`simulate_overflow()\`（[overflow_sim.py:113](/src/context/overflow_sim.py)）是上下文层最强的情报源。它的输入是 \`recalled\` 列表和窗口大小，输出是 \`OverflowSimResult\`：
 
 \`\`\`python
 @dataclass
@@ -106,7 +106,7 @@ class OverflowSimResult:
 
 #### 信号 2：遗憾分析（半透明信号）
 
-\`RecallEngine.recall()\` 在返回结果前调用 \`analyze_regret()\`（[recall.py:215](/src/memory/recall.py)）：
+\`RecallEngine.recall()\` 在返回结果前调用 \`analyze_regret()\`（[recall.py:268](/src/memory/recall.py)）：
 
 \`\`\`python
 def analyze_regret(
@@ -235,7 +235,7 @@ GlassCortex 当前的做法是：**不管你看的什么书，所有便签都贴
 
 ### 为什么子对话的记忆是个问题
 
-当前 \`MemoryStore.add_episode()\`（[store.py:122](/src/memory/store.py)）的签名：
+当前 \`MemoryStore.add_episode()\`（[store.py:373](/src/memory/store.py)）的签名：
 
 \`\`\`python
 def add_episode(
@@ -261,7 +261,7 @@ class PlanGenerateResponse(BaseModel):
     confidence: float
 \`\`\`
 
-\`SubTaskSchema\`（[schemas.py:453](/api/schemas.py)）包含子任务的 id、描述、前置依赖列表。这个计划会被返回给前端展示，但后续的对话（子任务的执行过程）产生的 episode 不会带上 \`subtask_id\` 或 \`parent_task_id\`。Planner 的记忆层和 ChatEngine 的记忆层之间没有任何结构性链接——它们共享同一个 \`episodes\` 表，但看不出哪些 episode 属于"哪个任务上下文"。
+\`SubTaskSchema\`（[schemas.py:618](/api/schemas.py)）包含子任务的 id、描述、前置依赖列表。这个计划会被返回给前端展示，但后续的对话（子任务的执行过程）产生的 episode 不会带上 \`subtask_id\` 或 \`parent_task_id\`。Planner 的记忆层和 ChatEngine 的记忆层之间没有任何结构性链接——它们共享同一个 \`episodes\` 表，但看不出哪些 episode 属于"哪个任务上下文"。
 
 ### 三条可能的路径
 
@@ -426,7 +426,7 @@ class HierarchicalRecallStrategy:
     priority: "P3",
     confidence: { l0: 0.90, l1: 0.88, l2: 0.85, l3: 0.80 },
     overallConfidence: 0.80,
-    l0: 'GlassCortex 没有集中的 Token 预算分配器。预算是一行配置 \`Settings.context_window_size = 4096\`（[config.py:61](/src/config.py)），四层（system/recalled/history/tools）在同一个窗口里**隐式竞争**，溢出处理作为唯一的"公平机制"。\`TokenLedger\` 按 \`call_point\`（chat/intent/fact_extraction）独立记账但**不参与决策**。结论：Token 预算目前是**"先到先得 + 溢出清理"的被动模型**，不是集中分配模型。缺少的是一个真正读过各层需求后做预算分配的仲裁层。',
+    l0: 'GlassCortex 没有集中的 Token 预算分配器。预算是一行配置 \`Settings.context_window_size = 4096\`（[config.py:188](/src/config.py)），四层（system/recalled/history/tools）在同一个窗口里**隐式竞争**，溢出处理作为唯一的"公平机制"。\`TokenLedger\` 按 \`call_point\`（chat/intent/fact_extraction）独立记账但**不参与决策**。结论：Token 预算目前是**"先到先得 + 溢出清理"的被动模型**，不是集中分配模型。缺少的是一个真正读过各层需求后做预算分配的仲裁层。',
     l1: `去吧台点了一杯酒。调酒师（预算分配者）问你想喝什么——你说"随便"。调酒师看着吧台上的四个酒瓶（四层），从第一个瓶倒了八成满（system），又拿第二个瓶倒了五成（recalled），发现杯子快满了，第三个和第四个瓶子各只倒了一点点（history/tools）。
 
 这个"随便"就是 GlassCortex 的默认配置——\`Settings.context_window_size = 4096\`。系统没有问各层"你需要多少"就开工了。谁来倒？谁来分？答案是**没人主动分**——靠的是溢出后的后处理。
@@ -452,7 +452,7 @@ recalled_tokens = max(0, total - base - user)
 
 ### 强制执行者
 
-真正的"预算警察"是 \`simulate_overflow()\`（[overflow_sim.py:108](/src/context/overflow_sim.py)）。它有三种策略（truncate / prioritize / summarize），通过 \`Settings.context_overflow_strategy\` 设定，默认 "prioritize"。当 \`total_mem_tokens > available\` 时，调用 \`_apply_overflow()\`：
+真正的"预算警察"是 \`simulate_overflow()\`（[overflow_sim.py:113](/src/context/overflow_sim.py)）。它有三种策略（truncate / prioritize / summarize），通过 \`Settings.context_overflow_strategy\` 设定，默认 "prioritize"。当 \`total_mem_tokens > available\` 时，调用 \`_apply_overflow()\`：
 
 \`\`\`python
 # overflow_sim.py: 核心逻辑
@@ -603,8 +603,8 @@ context_budget_history: int = 500    # 对话历史上限
     confidence: { l0: 0.87, l1: 0.85, l2: 0.82, l3: 0.76 },
     overallConfidence: 0.76,
     l0: 'GlassCortex 没有正式的熔断器或断路器模式。错误传播遵循**"层级弹性"**模式：意图分类（Planner）和 L2 任务规划是**尽力而为（非阻塞）**——失败不阻止后续步骤；记忆召回和 LLM 生成是**硬依赖（阻塞）**——失败直接 HTTP 5xx。压缩有静默回退（截断）。全局 ASGI 中间件作为兜底。结论：系统的容错是**各层自扫门前雪**——没有跨层的错误计数、熔断阈值、或级联降级策略。',
-    l1: "一座工厂有四条流水线：分拣线（意图分类）、仓库线（记忆召回）、组装线（LLM 生成）、质检线（规划）。分拣线出了故障——零件分类错了。但组装线完全不知道分拣线出错了，继续按错分类的零件加工。仓库线电闸跳了——整个工厂停了，因为组装线没零件可加工。质检线出了bug——它只是\"尽量做\"，做不出来也无所谓。\n\n这就是 GlassCortex 的错误传播模式——**没有统一的错误控制面板**。\n\n### 逐层错误处理一览\n\n`POST /chat` 端点（[chat.py:27](/api/routers/chat.py)）的完整管线分四个步骤，错误的严重程度完全不同：\n\n| 步骤 | 层 | try/except 行为 | 失败后 | 阻断后续？ |\n|------|----|---------------|--------|:---------:|\n| 1 | 意图分类（Planner） | 静默 catch，logging warning | intent_result = None | ❌ 继续 |\n| 2 | 记忆召回（RecallEngine） | 抛出 HTTPException(500) | 中断请求 | ✅ 阻断 |\n| 3 | LLM 生成（ChatEngine） | 抛出 HTTPException(503) | 中断请求 | ✅ 阻断 |\n| 4 | L2 任务规划（Planner） | 静默 catch，logging warning | 不注入 plan 信息 | ❌ 继续 |\n\n### 三个弹性级别的设计逻辑\n\n**非阻塞层：意图分类和 L2 规划**\nLLM 意图分类不是管线必需的——`intent_result = None` 时，后端使用默认分类（`plan_cat = \"提问\"`）。L2 规划失败时，回复照常返回，只是少了 \"subtasks\" 信息。这两步的失败本质上等于\"降级到基础聊天模式\"——用户可能不会注意到差异。\n\n**硬阻断层：记忆召回和 LLM 生成**\n记忆中 FAISS 搜索或 SQLite 查询失败意味着整个上下文不可靠——继续生成会输出幻觉。LLM 生成失败意味着根本没有回复可返回。这两个失败是**不可降级的**——没有\"猜一个回复\"的备用方案。\n\n**静默回退层：消息压缩**\n`ChatEngine.compress_message()`（[engine.py:235](/src/chat/engine.py)）是唯一有**优雅降级**的组件：\n\n```python\ntry:\n    compressed = self._client.chat.completions.create(...)\n    return compressed.choices[0].message.content, ...\nexcept (APIError, RuntimeError):\n    # 静默回退到截断\n    return content[:200] + \"...\", {}\n```\n\n压缩失败不会报错、不会告警——安静地退回前 200 字符。用户看到的是截断的文本，不知道后台出了错。\n\n### 熔断器的缺失\n\n熔断器（Circuit Breaker）的核心功能是：**当失败率达到阈值时，主动停止发送请求，避免雪崩**。GlassCortex 没有一个层实现了这个模式：\n\n- `chat.py` 的步骤 2 和 3 使用裸 `try/except`——每次失败都抛出 HTTPException，不做计数\n- `generate()` 连续失败 10 次和第 1 次的行为完全一致——不会降级、不会等待重试、不会切换到备用模型\n- 没有超时兜底——`client.chat.completions.create()` 使用 SDK 默认超时，没有应用层的超时哨兵\n\n> 置信度：0.85",
-    l2: "### 深入分析：错误传播的四个场景\n\n#### 场景 A：意图分类失败（非阻塞传播）\n\n`POST /chat` 步骤 1（[chat.py:44-57](/api/routers/chat.py)）：\n\n```python\ntry:\n    intent_data, planner_trace = planner.classify_intent(body.user_input)\n    intent_result = IntentResult(...)\nexcept Exception as exc:\n    logging.getLogger(...).warning(\n        \"Intent classification failed, continuing pipeline: %s\", exc\n    )\n```\n\n这里的异常直接吞掉，`intent_result` 保持 `None`。下游步骤 2（记忆召回）和步骤 3（LLM 生成）完全不依赖意图分类结果。步骤 4（L2 规划）检测到 `intent_result is None` 时用 `\"提问\"` 作为默认分类。\n\n**关键观察**：意图分类的失败是**完全隔离的**——后面的层甚至感知不到前面出了问题。但这也意味着：如果意图分类连续失败，没有任何机制检测到这个\"持续失败\"的模式。每轮都是\"尽力而为 → 静默跳过\"。\n\n#### 场景 B：记忆召回失败（硬阻断传播）\n\n步骤 2（[chat.py:60-67](/api/routers/chat.py)）：\n\n```python\ntry:\n    recalled = recall.recall(query=body.user_input, top_k=5, strengthen=True)\nexcept Exception as exc:\n    raise HTTPException(status_code=500, detail=f\"Recall failed: {exc}\")\n```\n\n这里直接把 `Exception` 转为 `HTTPException(500)`。错误传递路径：\n\n```\nRecallEngine.recall() → Exception\n  → POST /chat catch → raise HTTPException(500)\n    → FastAPI 异常处理器 → 返回 {\"error\": \"Recall failed: ...\"} 给前端\n```\n\n注意这里**没有尝试重新召回**、没有回退到简化查询、没有检查 FAISS 索引状态。一次硬件故障、一次数据库连接超时——都直接结束本轮对话。\n\n#### 场景 C：LLM 生成失败（硬阻断 + 结构化错误）\n\n步骤 3（[chat.py:70-89](/api/routers/chat.py)）：\n\n```python\nexcept Exception as exc:\n    raise HTTPException(\n        status_code=503,\n        detail=ChatError(\n            error=\"llm_unavailable\",\n            detail=str(exc),\n            response_text=\"\",\n            recovery_hint=\"请在 .env 中设置 LLM API Key 并检查网络连接\",\n        ).model_dump(),\n    )\n```\n\n这是错误信息最丰富的失败路径——`ChatError`（[schemas.py:127](/api/schemas.py)）包含 `error`（机器可读码）、`detail`（人类可读描述）、`recovery_hint`（可操作建议）。但本质上这和 Scenario B 一样是硬阻断——只是返回体更友好了。\n\n#### 场景 D：全局兜底\n\n`api/main.py` 中的 `catch_all_exceptions` 中间件（[main.py:175](/api/main.py)）：\n\n```python\n@app.middleware(\"http\")\nasync def catch_all_exceptions(request: Request, call_next):\n    try:\n        return await call_next(request)\n    except Exception as exc:\n        logger.error(\"Unhandled exception: %s\", exc)\n        return JSONResponse(\n            status_code=500,\n            content=ErrorResponse(\n                error=\"internal_error\",\n                detail=\"服务器内部错误\",\n                error_code=ErrorCode.INTERNAL_ERROR,\n            ).model_dump(),\n        )\n```\n\n这是最后一道防线——上面四个步骤都没 catch 住的异常会在这里被兜底。注意它**不区分**是哪一层的错误——所有未处理错误统一返回 `INTERNAL_ERROR`。前端收到 `500` 时无法判断是记忆层崩溃还是 LLM 超时。\n\n### 错误传播路径全景\n\n```mermaid\n%% title: 图：GlassCortex 管线错误传播路径\ngraph TD\n    REQ[\"HTTP Request\"] --> INTENT[\"① 意图分类\"]\n    INTENT -->|\"✅ 成功\"| INTENT_OK[\"intent_result 就绪\"]\n    INTENT -->|\"❌ 失败\"| INTENT_FALLBACK[\"logging warning<br/>intent_result = None\"]\n    INTENT_OK --> RECALL[\"② 记忆召回\"]\n    INTENT_FALLBACK --> RECALL\n    RECALL -->|\"✅ 成功\"| RECALL_OK[\"recalled 就绪\"]\n    RECALL -->|\"❌ 失败\"| RECALL_ERR[\"HTTP 500<br/>硬阻断\"]\n    RECALL_OK --> GEN[\"③ LLM 生成\"]\n    GEN -->|\"✅ 成功\"| GEN_OK[\"回复 + 事实 + 存储\"]\n    GEN -->|\"❌ 失败\"| GEN_ERR[\"HTTP 503<br/>ChatError 结构化\"]\n    GEN_OK --> PLAN[\"④ L2 规划\"]\n    PLAN -->|\"✅ 成功\"| PLAN_OK[\"subtasks 就绪\"]\n    PLAN -->|\"❌ 失败\"| PLAN_FALLBACK[\"logging warning<br/>无 subtasks\"]\n    PLAN_OK --> RESP[\"HTTP 200\"]\n    PLAN_FALLBACK --> RESP\n    RECALL_ERR -->|\"内部未处理\"| CATCHALL[\"catch_all_exceptions<br/>INTERNAL_ERROR 500\"]\n    GEN_ERR --> CATCHALL\n    INTENT_FALLBACK -.->|\"✓ 不触发全局\"| CATCHALL\n    PLAN_FALLBACK -.->|\"✓ 不触发全局\"| CATCHALL\n    style INTENT fill:#fef9c3,stroke:#ca8a04\n    style RECALL fill:#fca5a5,stroke:#dc2626\n    style GEN fill:#fca5a5,stroke:#dc2626\n    style PLAN fill:#fef9c3,stroke:#ca8a04\n    style CATCHALL fill:#f3e8ff,stroke:#9333ea\n```\n\n### 错误不是只有异常\n\n当前对\"错误\"的定义太窄——只把 `raise Exception` 算作错误。更隐蔽的错误传播路径包括：\n\n1. **数据质量下降**：记忆层返回了低相关的召回结果（不是异常，但语义上\"错了\"）。上下文层不知情地使用低质量数据。这是最危险的路径——**没有异常就没有感知**。\n2. **静默退化的累积**：压缩层连续回退到截断——每次都\"安静地成功了\"——但用户看到的消息越来越短。没有告警说\"compress_message() 在过去 10 次调用中失败了 7 次\"。\n3. **空结果的无声传播**：如上问 q5.1 所述，`recall()` 返回空列表时无特殊信号。调用方收到 `memories_before = 0`，无法区分\"新用户无记忆\"和\"老用户 FAISS 搜不到\"。\n\n> 置信度：0.82",
+    l1: "一座工厂有四条流水线：分拣线（意图分类）、仓库线（记忆召回）、组装线（LLM 生成）、质检线（规划）。分拣线出了故障——零件分类错了。但组装线完全不知道分拣线出错了，继续按错分类的零件加工。仓库线电闸跳了——整个工厂停了，因为组装线没零件可加工。质检线出了bug——它只是\"尽量做\"，做不出来也无所谓。\n\n这就是 GlassCortex 的错误传播模式——**没有统一的错误控制面板**。\n\n### 逐层错误处理一览\n\n`POST /chat` 端点（[chat.py:47](/api/routers/chat.py)）的完整管线分四个步骤，错误的严重程度完全不同：\n\n| 步骤 | 层 | try/except 行为 | 失败后 | 阻断后续？ |\n|------|----|---------------|--------|:---------:|\n| 1 | 意图分类（Planner） | 静默 catch，logging warning | intent_result = None | ❌ 继续 |\n| 2 | 记忆召回（RecallEngine） | 抛出 HTTPException(500) | 中断请求 | ✅ 阻断 |\n| 3 | LLM 生成（ChatEngine） | 抛出 HTTPException(503) | 中断请求 | ✅ 阻断 |\n| 4 | L2 任务规划（Planner） | 静默 catch，logging warning | 不注入 plan 信息 | ❌ 继续 |\n\n### 三个弹性级别的设计逻辑\n\n**非阻塞层：意图分类和 L2 规划**\nLLM 意图分类不是管线必需的——`intent_result = None` 时，后端使用默认分类（`plan_cat = \"提问\"`）。L2 规划失败时，回复照常返回，只是少了 \"subtasks\" 信息。这两步的失败本质上等于\"降级到基础聊天模式\"——用户可能不会注意到差异。\n\n**硬阻断层：记忆召回和 LLM 生成**\n记忆中 FAISS 搜索或 SQLite 查询失败意味着整个上下文不可靠——继续生成会输出幻觉。LLM 生成失败意味着根本没有回复可返回。这两个失败是**不可降级的**——没有\"猜一个回复\"的备用方案。\n\n**静默回退层：消息压缩**\n`ChatEngine.compress_message()`（[engine.py:613](/src/chat/engine.py)）是唯一有**优雅降级**的组件：\n\n```python\ntry:\n    compressed = self._client.chat.completions.create(...)\n    return compressed.choices[0].message.content, ...\nexcept (APIError, RuntimeError):\n    # 静默回退到截断\n    return content[:200] + \"...\", {}\n```\n\n压缩失败不会报错、不会告警——安静地退回前 200 字符。用户看到的是截断的文本，不知道后台出了错。\n\n### 熔断器的缺失\n\n熔断器（Circuit Breaker）的核心功能是：**当失败率达到阈值时，主动停止发送请求，避免雪崩**。GlassCortex 没有一个层实现了这个模式：\n\n- `chat.py` 的步骤 2 和 3 使用裸 `try/except`——每次失败都抛出 HTTPException，不做计数\n- `generate()` 连续失败 10 次和第 1 次的行为完全一致——不会降级、不会等待重试、不会切换到备用模型\n- 没有超时兜底——`client.chat.completions.create()` 使用 SDK 默认超时，没有应用层的超时哨兵\n\n> 置信度：0.85",
+    l2: "### 深入分析：错误传播的四个场景\n\n#### 场景 A：意图分类失败（非阻塞传播）\n\n`POST /chat` 步骤 1（[chat.py:94-107](/api/routers/chat.py)）：\n\n```python\ntry:\n    intent_data, planner_trace = planner.classify_intent(body.user_input)\n    intent_result = IntentResult(...)\nexcept Exception as exc:\n    logging.getLogger(...).warning(\n        \"Intent classification failed, continuing pipeline: %s\", exc\n    )\n```\n\n这里的异常直接吞掉，`intent_result` 保持 `None`。下游步骤 2（记忆召回）和步骤 3（LLM 生成）完全不依赖意图分类结果。步骤 4（L2 规划）检测到 `intent_result is None` 时用 `\"提问\"` 作为默认分类。\n\n**关键观察**：意图分类的失败是**完全隔离的**——后面的层甚至感知不到前面出了问题。但这也意味着：如果意图分类连续失败，没有任何机制检测到这个\"持续失败\"的模式。每轮都是\"尽力而为 → 静默跳过\"。\n\n#### 场景 B：记忆召回失败（硬阻断传播）\n\n步骤 2（[chat.py:124-133](/api/routers/chat.py)）：\n\n```python\ntry:\n    recalled = recall.recall(query=body.user_input, top_k=5, strengthen=True)\nexcept Exception as exc:\n    raise HTTPException(status_code=500, detail=f\"Recall failed: {exc}\")\n```\n\n这里直接把 `Exception` 转为 `HTTPException(500)`。错误传递路径：\n\n```\nRecallEngine.recall() → Exception\n  → POST /chat catch → raise HTTPException(500)\n    → FastAPI 异常处理器 → 返回 {\"error\": \"Recall failed: ...\"} 给前端\n```\n\n注意这里**没有尝试重新召回**、没有回退到简化查询、没有检查 FAISS 索引状态。一次硬件故障、一次数据库连接超时——都直接结束本轮对话。\n\n#### 场景 C：LLM 生成失败（硬阻断 + 结构化错误）\n\n步骤 3（[chat.py:401-403](/api/routers/chat.py)）：\n\n```python\nexcept Exception as exc:\n    raise HTTPException(\n        status_code=503,\n        detail=ChatError(\n            error=\"llm_unavailable\",\n            detail=str(exc),\n            response_text=\"\",\n            recovery_hint=\"请在 .env 中设置 LLM API Key 并检查网络连接\",\n        ).model_dump(),\n    )\n```\n\n这是错误信息最丰富的失败路径——`ChatError`（[schemas.py:249](/api/schemas.py)）包含 `error`（机器可读码）、`detail`（人类可读描述）、`recovery_hint`（可操作建议）。但本质上这和 Scenario B 一样是硬阻断——只是返回体更友好了。\n\n#### 场景 D：全局兜底\n\n`api/main.py` 中的 `catch_all_exceptions` 中间件（[main.py:179](/api/main.py)）：\n\n```python\n@app.middleware(\"http\")\nasync def catch_all_exceptions(request: Request, call_next):\n    try:\n        return await call_next(request)\n    except Exception as exc:\n        logger.error(\"Unhandled exception: %s\", exc)\n        return JSONResponse(\n            status_code=500,\n            content=ErrorResponse(\n                error=\"internal_error\",\n                detail=\"服务器内部错误\",\n                error_code=ErrorCode.INTERNAL_ERROR,\n            ).model_dump(),\n        )\n```\n\n这是最后一道防线——上面四个步骤都没 catch 住的异常会在这里被兜底。注意它**不区分**是哪一层的错误——所有未处理错误统一返回 `INTERNAL_ERROR`。前端收到 `500` 时无法判断是记忆层崩溃还是 LLM 超时。\n\n### 错误传播路径全景\n\n```mermaid\n%% title: 图：GlassCortex 管线错误传播路径\ngraph TD\n    REQ[\"HTTP Request\"] --> INTENT[\"① 意图分类\"]\n    INTENT -->|\"✅ 成功\"| INTENT_OK[\"intent_result 就绪\"]\n    INTENT -->|\"❌ 失败\"| INTENT_FALLBACK[\"logging warning<br/>intent_result = None\"]\n    INTENT_OK --> RECALL[\"② 记忆召回\"]\n    INTENT_FALLBACK --> RECALL\n    RECALL -->|\"✅ 成功\"| RECALL_OK[\"recalled 就绪\"]\n    RECALL -->|\"❌ 失败\"| RECALL_ERR[\"HTTP 500<br/>硬阻断\"]\n    RECALL_OK --> GEN[\"③ LLM 生成\"]\n    GEN -->|\"✅ 成功\"| GEN_OK[\"回复 + 事实 + 存储\"]\n    GEN -->|\"❌ 失败\"| GEN_ERR[\"HTTP 503<br/>ChatError 结构化\"]\n    GEN_OK --> PLAN[\"④ L2 规划\"]\n    PLAN -->|\"✅ 成功\"| PLAN_OK[\"subtasks 就绪\"]\n    PLAN -->|\"❌ 失败\"| PLAN_FALLBACK[\"logging warning<br/>无 subtasks\"]\n    PLAN_OK --> RESP[\"HTTP 200\"]\n    PLAN_FALLBACK --> RESP\n    RECALL_ERR -->|\"内部未处理\"| CATCHALL[\"catch_all_exceptions<br/>INTERNAL_ERROR 500\"]\n    GEN_ERR --> CATCHALL\n    INTENT_FALLBACK -.->|\"✓ 不触发全局\"| CATCHALL\n    PLAN_FALLBACK -.->|\"✓ 不触发全局\"| CATCHALL\n    style INTENT fill:#fef9c3,stroke:#ca8a04\n    style RECALL fill:#fca5a5,stroke:#dc2626\n    style GEN fill:#fca5a5,stroke:#dc2626\n    style PLAN fill:#fef9c3,stroke:#ca8a04\n    style CATCHALL fill:#f3e8ff,stroke:#9333ea\n```\n\n### 错误不是只有异常\n\n当前对\"错误\"的定义太窄——只把 `raise Exception` 算作错误。更隐蔽的错误传播路径包括：\n\n1. **数据质量下降**：记忆层返回了低相关的召回结果（不是异常，但语义上\"错了\"）。上下文层不知情地使用低质量数据。这是最危险的路径——**没有异常就没有感知**。\n2. **静默退化的累积**：压缩层连续回退到截断——每次都\"安静地成功了\"——但用户看到的消息越来越短。没有告警说\"compress_message() 在过去 10 次调用中失败了 7 次\"。\n3. **空结果的无声传播**：如上问 q5.1 所述，`recall()` 返回空列表时无特殊信号。调用方收到 `memories_before = 0`，无法区分\"新用户无记忆\"和\"老用户 FAISS 搜不到\"。\n\n> 置信度：0.82",
     l3: '### 当前行业实践\n\n**Netflix Hystrix**（断路器模式经典实现）：每个依赖调用包裹在 HystrixCommand 中，跟踪最近 N 次调用的失败率。当失败率 > 阈值（默认 50%），断路器跳闸——后续请求直接走 fallback 路径，不发起真正调用。经过冷却时间（默认 5 秒）后，半开状态允许单个探测请求通过，成功则闭合断路器。\n\n**Resilience4j**（Java 轻量级熔断库）：支持滑动窗口（计数 / 时间）的失败率统计，且区分**业务异常**和**系统异常**——业务异常（如"用户不存在"）不计入熔断阈值，系统异常（如"数据库连接超时"）计入。\n\n**LangChain 的 Retry 和 Fallback**：Runnable 支持 `.with_retry()`（最多重试 N 次，退避策略）和 `.with_fallbacks()`（主 Runnable 失败后切换到备选 Runnable）。后者最接近 GlassCortex 需要的模式——比如 FAISS 召回失败后 fallback 到简单的 SQLite 全量搜索。\n\n### GlassCortex 的三大缺口\n\n**缺口 1：没有跨层失败计数**\n每一层的失败是独立的——意图分类失败 10 次和 LLM 生成失败 1 次之间没有任何关联。而实践中，意图分类频繁失败可能是 embedding 模型退化，LLM 生成失败可能是 API 配额耗尽——它们需要不同的恢复策略。建议在 `TokenLedger` 中增加 `record_failure(layer, error_type)`，让失败数据和各层的 token 消耗在同一个视图中。\n\n**缺口 2：没有熔断阈值**\n即使某个层连续失败，行为也不会改变。一个最小实现：在 `Settings` 中增加：\n\n```python\n# circuit_breaker 配置\ncb_recall_max_retries: int = 2      # 召回失败最多重试次数\ncb_recall_window_sec: int = 60      # 统计窗口\ncb_recall_threshold: float = 0.5    # 窗口内失败率 > 50% 跳闸\ncb_recall_cooldown_sec: int = 30    # 跳闸后冷却时间\ncb_recall_fallback: str = "sqlite"  # 跳闸后降级到 SQLite 全量搜索\n```\n\n当熔断器跳闸时，`recall()` 自动走 fallback 路径（不做 FAISS 搜索，直接查数据库），并在冷却后尝试恢复。\n\n**缺口 3：没有级联降级策略**\n当 LLM 生成失败时，当前行为是直接 503。更好的做法是**自动降级到更小的模型**（如果配置了两个模型）或**缓存检索**（如果之前有相似问题的成功回复）。级联降级需要各层互相知道彼此的"备用方案"——这回到 q5.5 的问题：层间需要共享一个"服务降级状态"，而不是各行其是。\n\n**错误 vs 异常的哲学区分**\nGlassCortex 当前把"错误"和"异常"混为一谈。实际上应该区分三类：\n\n| 类别 | 特征 | 例子 | 应该怎么做 |\n|------|------|------|-----------|\n| 预期错误 | 已知可能性，有处理预案 | LLM 超时、FAISS 空结果 | 优雅降级 + 计数 |\n| 非预期异常 | 未知原因，无预案 | 段错误、内存溢出 | 快速失败 + 告警 |\n| 静默退化 | 功能"正常"但质量下降 | 召回不相关、压缩变截断 | 质量监控 + 趋势告警 |\n\n当前系统对第一类（预期错误）做了部分处理（try/except 回退），对第二类（非预期异常）依赖全局兜底，对第三类（静默退化）完全没有感知。而后者可能是对用户体验伤害最大的——用户不会看到错误消息，但会发现"AI 好像变笨了"。\n\n> 置信度：0.76',
   },
   {
@@ -615,7 +615,7 @@ context_budget_history: int = 500    # 对话历史上限
     priority: "P2",
     confidence: { l0: 0.92, l1: 0.90, l2: 0.88, l3: 0.82 },
     overallConfidence: 0.82,
-    l0: '四层之间没有统一的"通信协议"。数据通过混合的数据结构传递——记忆层返回 \`list[dict[str, object]]\`（约定键名的字典列表），上下文层通过 \`ContextMeta\`（[schemas.py:62](/api/schemas.py)）传递元数据，\`ChatEngine.generate()\` 返回 \`tuple[str, dict, dict]\` 三元组，API 边界用 Pydantic 模型输出 \`ChatResponse\`。整体上是**内聚的 dict 通路 + 边界处 Pydantic 定型**。这层"胶水"越靠近内核越松散、越靠近 API 边界越严谨。',
+    l0: '四层之间没有统一的"通信协议"。数据通过混合的数据结构传递——记忆层返回 \`list[dict[str, object]]\`（约定键名的字典列表），上下文层通过 \`ContextMeta\`（[schemas.py:139](/api/schemas.py)）传递元数据，\`ChatEngine.generate()\` 返回 \`tuple[str, dict, dict]\` 三元组，API 边界用 Pydantic 模型输出 \`ChatResponse\`。整体上是**内聚的 dict 通路 + 边界处 Pydantic 定型**。这层"胶水"越靠近内核越松散、越靠近 API 边界越严谨。',
     l1: `想象一家公司有三个部门：档案室（记忆层）、文案组（上下文层）、对外发言人（API 层）。档案室递出来的文件用**铅笔写在活页纸上**——格式灵活但容易被涂改（\`list[dict]\`）。文案组收到后转录成**内部备忘录**（\`tuple[str, dict, dict]\`）——每个部门都按自己的习惯写。最后对外发言人把备忘录整理成**正式公函**（Pydantic 模型）才发出去。
 
 这就是 GlassCortex 层间通信的现状——越靠近"大脑"越随意，越靠近"出口"越规整。
@@ -656,18 +656,18 @@ def recall(...) -> list[dict[str, object]]:
 
 ### 层间元数据：三份"智能包裹"
 
-上下文层 \`_build_system_prompt()\`（[engine.py:76](/src/chat/engine.py)）生成两份结构化的元数据，外加记忆层保留一份：
+上下文层 \`_build_system_prompt()\`（[engine.py:111](/src/chat/engine.py)）生成两份结构化的元数据，外加记忆层保留一份：
 
-- **\`OverflowSimResult\`**（[overflow_sim.py:64](/src/context/overflow_sim.py)）——溢出模拟的完整输出。纯数据类，包含数量/触发状态/丢弃内容。传给 \`_build_system_prompt()\` 后映射为 \`ContextMeta\` 字典。
-- **\`ContextMeta\`**（[schemas.py:62](/api/schemas.py)）——Pydantic 模型，\`extra="allow"\` 意味着引擎可以附加额外字段而不丢失数据。这是三份中最"官方"的一份——因为它要序列化成 JSON 通过 API 传给前端。
-- **\`RegretAnalysis\`**（[recall.py:131](/src/memory/recall.py)）——数据类，存在 \`RecallEngine.last_regret\` 中。目前是"闭环"——不跨层传递。
+- **\`OverflowSimResult\`**（[overflow_sim.py:69](/src/context/overflow_sim.py)）——溢出模拟的完整输出。纯数据类，包含数量/触发状态/丢弃内容。传给 \`_build_system_prompt()\` 后映射为 \`ContextMeta\` 字典。
+- **\`ContextMeta\`**（[schemas.py:139](/api/schemas.py)）——Pydantic 模型，\`extra="allow"\` 意味着引擎可以附加额外字段而不丢失数据。这是三份中最"官方"的一份——因为它要序列化成 JSON 通过 API 传给前端。
+- **\`RegretAnalysis\`**（[recall.py:185](/src/memory/recall.py)）——数据类，存在 \`RecallEngine.last_regret\` 中。目前是"闭环"——不跨层传递。
 
 ### 边界模型：严格定型
 
 到了 API 边界，所有数据都进入 Pydantic 模型：
 
-- **\`ChatResponse\`**（[schemas.py:112](/api/schemas.py)）——最终响应体，包含 \`response_text\`、\`context_meta\`（ContextMeta）、\`api_trace\`（ApiTrace）、\`recall_items\`（list[RecallItem]）、\`intent\`（IntentResult）
-- **\`RecallItem\`**（[schemas.py:171](/api/schemas.py)）——召回单条记录的 Pydantic 模型，是 \`recall()\` 返回的松散 dict 的**正式定型版**
+- **\`ChatResponse\`**（[schemas.py:218](/api/schemas.py)）——最终响应体，包含 \`response_text\`、\`context_meta\`（ContextMeta）、\`api_trace\`（ApiTrace）、\`recall_items\`（list[RecallItem]）、\`intent\`（IntentResult）
+- **\`RecallItem\`**（[schemas.py:347](/api/schemas.py)）——召回单条记录的 Pydantic 模型，是 \`recall()\` 返回的松散 dict 的**正式定型版**
 - **\`TokenUsage\`** 和 **\`StepRecord\`**（[token_ledger.py:10:24](/src/token_ledger.py)）——数据类，用于会计统计
 - **\`ContextPartitions\`** 和 **\`ZonePartition\`**（[partition.py:18:34](/src/context/partition.py)）——数据类，用于前端可视化渲染
 
@@ -721,7 +721,7 @@ flowchart LR
 
 | 属性 | OverflowSimResult | ContextMeta | ContextPartitions |
 |------|------------------|-------------|-------------------|
-| **定义位置** | overflow_sim.py:64 | schemas.py:62 | partition.py:34 |
+| **定义位置** | overflow_sim.py:69 | schemas.py:139 | partition.py:34 |
 | **类型** | Python dataclass | Pydantic BaseModel | Python dataclass |
 | **"extra" 容忍** | ❌ 无 | ✅ extra="allow" | ❌ 无 |
 | **序列化** | 无（引擎内部） | .model_dump() → JSON → API | 无（前端渲染用） |
@@ -756,10 +756,10 @@ flowchart LR
 def record(self, call_point: str, prompt_tokens: int, completion_tokens: int) -> None:
 \`\`\`
 
-\`call_point\` 来自哪个层？（[chat.py:96-116](/api/routers/chat.py)）：
-- \`"chat"\`（ChatEngine）
-- \`"intent"\`（Planner）
-- \`"fact_extraction"\`（FactExtractor）
+\`call_point\` 由各层引擎内部传入：
+- \`"chat"\`（ChatEngine，[engine.py:564](/src/chat/engine.py)）
+- \`"planner"\`（Planner，[intent.py:223](/src/planner/intent.py)）
+- \`"fact_extraction"\`（FactExtractor，[fact.py:222](/src/memory/fact.py)）
 
 这是唯一一个"所有层都往同一个结构里写"的数据通路。但它是单向的——只写不读。没有层的代码会去读 \`ledger.summary()\` 来调整自己的行为。TokenLedger 目前是一个**审计日志**，不是一个**控制信号**。
 
@@ -787,7 +787,7 @@ class RecallItem(TypedDict):
     _row_type: NotRequired[str]
 \`\`\`
 
-TypedDict 提供 IDE 补全和 mypy 检查，但不增加运行时开销。当前 \`Pydantic RecallItem\`（[schemas.py:171](/api/schemas.py)）只在 API 边界使用——同样的结构应该下沉到 \`recall()\` 的返回类型。
+TypedDict 提供 IDE 补全和 mypy 检查，但不增加运行时开销。当前 \`Pydantic RecallItem\`（[schemas.py:347](/api/schemas.py)）只在 API 边界使用——同样的结构应该下沉到 \`recall()\` 的返回类型。
 
 **问题 2：ContextMeta 的 extra="allow" 是设计债**
 \`extra="allow"\` 让引擎可以随意附加字段而不触发 Pydantic 校验错误。这导致 \`ContextMeta\` 的实际内容和定义字段不一致——前端和 API 消费者不知道哪些字段是"保证存在"的，哪些是"可能有的"。改进：定义多个精确的子模型（如 \`ContextMetaBase\` + \`ContextMetaWithTrace\`），在引擎中按需选择。
@@ -822,7 +822,7 @@ TypedDict 提供 IDE 补全和 mypy 检查，但不增加运行时开销。当�
 
 ### 四个独立的记录系统
 
-**系统 1：pipeline_trace**（[store.py:111](/src/memory/store.py)）
+**系统 1：pipeline_trace**（[store.py:221](/src/memory/store.py)）
 
 \`\`\`sql
 CREATE TABLE pipeline_trace (
@@ -838,7 +838,7 @@ CREATE TABLE pipeline_trace (
 
 这是最接近"统一追踪"的表——但它记录的是**每步的汇总数据**，不是**每步的内部细节**。\`metrics_json\` 可以包含步骤特定的信息（如召回条数、token 数），但字段是 JSON 字符串——无法做结构化查询。
 
-**系统 2：ApiTrace**（[schemas.py:86](/api/schemas.py)）
+**系统 2：ApiTrace**（[schemas.py:163](/api/schemas.py)）
 
 \`\`\`python
 class ApiTrace(BaseModel):

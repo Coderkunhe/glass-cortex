@@ -352,7 +352,7 @@ class MemoryStore:
 \`\`\`
 
 \`\`\`python
-# api/schemas.py:171 — 数据传输层：RecallItem
+# api/schemas.py:347 — 数据传输层：RecallItem
 class RecallItem(BaseModel):
     id: int
     content: str            # 事实原文

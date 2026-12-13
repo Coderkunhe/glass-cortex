@@ -804,7 +804,7 @@ except APIError, RuntimeError, ValueError:
     # 不 raise，不通知用户
 \`\`\`
 
-vs \`api/routers/chat.py:80-89\` 的 LLM 生成失败：
+vs \`api/routers/chat.py:401-403\` 的 LLM 生成失败：
 
 \`\`\`python
 # 生成失败 → HTTPException(503)，用户看到错误页

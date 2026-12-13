@@ -73,7 +73,7 @@ graph LR
 |------|------|:-------:|:-------:|
 | 意图分类 | \`planner/intent.py:84\` \`classify_intent()\` | ~2% | ❌ 必需 → 决定是否召回 |
 | 记忆召回 | \`memory/recall.py\` \`recall()\` | ~1% | ❌ 必需 → 决定上下文内容 |
-| 上下文组装 | \`engine.py:76\` \`_build_system_prompt()\` | ~1% | ❌ 必需 → LLM 输入 |
+| 上下文组装 | \`engine.py:111\` \`_build_system_prompt()\` | ~1% | ❌ 必需 → LLM 输入 |
 | LLM 生成 | \`engine.py:153\` \`generate()\` 内 LLM 调用 | ~90% | ❌ 用户等待的就是这个 |
 | 事实存储 | \`engine.py:292\~300\` \`store_response()\` | ~3% | ✅ 回复已到前端后可执行 |
 | 衰减计算 | \`forget.py:32\` \`decay_all()\` | <1% | ✅ 毫秒级，但当前串行执行 |
@@ -457,7 +457,7 @@ graph LR
 
 GlassCortex 中自然发生的"成长"体现在：
 
-- **召回相关度提升**——记忆越多，\`recall()\` 能匹配到的内容越精准（\`store.py:122 add_episode()\` 累积的条目数增长）
+- **召回相关度提升**——记忆越多，\`recall()\` 能匹配到的内容越精准（\`store.py:373 add_episode()\` 累积的条目数增长）
 - **画像厚度增加**——\`profile\` 中的标签云（通过 \`api/routers/profiles.py:30 list_profiles()\` 获取）从空到几十个标签，意图分类的上下文更丰富
 - **衰减轨迹稳定**——第一次对话时没有可衰减的记忆；第一百次对话时，衰减引擎 \`forget.py:32 decay_all()\` 处理的是成百上千条条目，有稳定的"生老病死"节奏
 - **会话统计累积**——\`TokenLedger\` 记录了每次消费的历史，虽然不影响当前行为，但构成了可追溯的"用户使用史"

@@ -3394,7 +3394,7 @@ def recall(self, query, top_k=..., search_k=..., threshold=..., strengthen=True)
 \`\`\`
 
 \`\`\`python
-# src/memory/recall.py:131-138 — RegretAnalysis 数据结构
+# src/memory/recall.py:185-192 — RegretAnalysis 数据结构
 @dataclass
 class RegretAnalysis:
     """被排除在召回结果之外的记忆及原因。"""
@@ -4174,7 +4174,7 @@ def add_fact(
 #### Episode 存储 — 只有时间戳
 
 \`\`\`python
-# src/memory/store.py:122-137
+# src/memory/store.py:373-390
 def add_episode(
     self,
     content: str,
@@ -4464,7 +4464,7 @@ B: 「今天小区停水了，好烦」（情绪峰值：0.2）
 #### importance 字段 — 存在但静态
 
 \`\`\`python
-# src/memory/store.py:122-137
+# src/memory/store.py:373-390
 def add_episode(
     self,
     content: str,
