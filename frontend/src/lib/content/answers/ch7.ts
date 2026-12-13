@@ -15,7 +15,7 @@ export const CH7_ANSWERS: Answer[] = [
 
 这是透明化设计最根本的挑战：**同一个事实，对不同的人说不同的话**——不是隐瞒，而是翻译。
 
-GlassCortex 面对三群读者——终端用户（好奇 AI 怎么工作）、开发者（自己也要造 Agent）、设计师/研究者（想理解透明化的设计原理）。同一套记忆召回系统，给这三种人看三种画面：
+GlassCortex 面对三群读者——终端用户（好奇 AI 怎么工作）、开发者（自己也要造 Agent）、设计师/研究者（想理解透明化的设计原理）。同一套记忆召回（recall）系统，给这三种人看三种画面：
 
 | | 👤 终端用户 | 🔧 开发者 | 🔬 研究者 |
 |---|------------|-----------|----------|
@@ -325,7 +325,7 @@ const HEALTH_MAP = {
 |------|-----------|---------|
 | 👤 终端用户 | ChatMessage: 「我记得你之前说过喜欢黑猫🐱」 | 系统理解了我的偏好 |
 | 🔧 开发者 | ChatMessage 下方 \`context_meta\`：\`recall: 2 items, 0.03¢\` | 召回开销是否在预算内 |
-| 🔬 研究者 | Lab→graph Tab：Token 瀑布图——recall 部分在整体 token 消耗中的占比 | 召回开销占比是否合理？是否有优化空间？ |
+| 🔬 研究者 | Lab→graph Tab：Token 瀑布图——召回部分在整体 token 消耗中的占比 | 召回开销占比是否合理？是否有优化空间？ |
 
 ### 对照表的本质
 
@@ -426,7 +426,7 @@ API 层 (RecallResponse)  →  三个消费组件
 
 2. **视角切换的上下文记忆**：用户从 Chat 页跳到 Lab 页查了 RecallRacePanel，返回 Chat 页——Lab 页打开的 Tab、选中的 λ 值、滚动位置全部丢失。Phase 43 的 labLinks 解决了「跳过去」的问题，但「跳回来」的上下文没有保留。理想的方案是 URL query 参数保存 Lab 页状态（\`/lab?tab=context&lambda=0.5&route=mmr\`），但 Chat 页回到 Lab 页时不会自动恢复这些参数——两个页面之间没有状态桥接。
 
-3. **「忘记怎么切了」的认知负担**：新用户不知道 ChatMessage 下方的 ContextualLens 图标点开可以展开 ProcessDrawer，不知道 ProcessDrawer Section 2 再点可以展开完整 recall 详情——每个视角切换点都需要用户自己发现。GlassCortex 靠 onboarding tour（Phase 29 Batch 178）引导，但 tour 是一次性的。有没有更隐性的引导方式？比如用户首次打开 ProcessDrawer 时，自动展开 Section 2 并标一个「这里有更多」的提示脉冲小动画。
+3. **「忘记怎么切了」的认知负担**：新用户不知道 ChatMessage 下方的 ContextualLens 图标点开可以展开 ProcessDrawer，不知道 ProcessDrawer Section 2 再点可以展开完整召回详情——每个视角切换点都需要用户自己发现。GlassCortex 靠 onboarding tour（Phase 29 Batch 178）引导，但 tour 是一次性的。有没有更隐性的引导方式？比如用户首次打开 ProcessDrawer 时，自动展开 Section 2 并标一个「这里有更多」的提示脉冲小动画。
 
 ### GlassCortex 的后续方向
 

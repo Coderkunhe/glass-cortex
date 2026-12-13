@@ -10,7 +10,7 @@ export const CH8_ANSWERS: Answer[] = [
     priority: "P3",
     confidence: { l0: 0.93, l1: 0.91, l2: 0.88, l3: 0.85 },
     overallConfidence: 0.85,
-    l0: 'GlassCortex 有完整的置信度赋值体系——四个 Planner 模块共享同一套常量（_FALLBACK_CONFIDENCE=0.3 / _DEFAULT_CONFIDENCE=0.5），事实层有 merge boost + conflict penalty 的置信度更新机制，召回的 score 是 similarity × confidence——但所有这些数字都没有与"实际准确率"做对比的反馈回路，校准链路在当前代码中是断开的。',
+    l0: 'GlassCortex 有完整的置信度赋值体系——四个 Planner 模块共享同一套常量（_FALLBACK_CONFIDENCE=0.3 / _DEFAULT_CONFIDENCE=0.5），事实层有 merge boost + conflict penalty 的置信度更新机制，召回（recall）的 score 是 similarity × confidence——但所有这些数字都没有与"实际准确率"做对比的反馈回路，校准链路在当前代码中是断开的。',
     l1: `假设你雇了一个天气预报员。每天早晨他说"今天有 70% 的概率下雨"，你打开窗一看——晴空万里。第二天、第三天同样的事发生。问题是：这个 70% 的"置信度"和实际的下雨频率之间没有任何校准机制——预报员从不回头看"我说 70% 的那些天，到底下了多少天雨"。
 
 GlassCortex 的置信度系统恰好处于这个状态。它有足够精准的数字，但校准回路是断开的。
@@ -100,7 +100,7 @@ graph TD
 | Planner 常量 | 启发式硬编码 (0.3/0.5) | ❌ 无反馈采集 | \`intent.py:34\` \`plan.py:28\` \`replan.py:29\` \`reflection.py:28\` |
 | Fact merge boost | 公式固定 (+0.145) | ❌ | \`fact.py:307\` \`config.py:78-79\` |
 | Fact conflict penalty | 固定 (-0.2) | ❌ | \`fact.py:328-351\` \`config.py:81\` |
-| Recall filtering | threshold=0.1 | ❌ | \`recall.py:87\` \`config.py:51\` |
+| 召回过滤 | threshold=0.1 | ❌ | \`recall.py:87\` \`config.py:51\` |
 
 > 置信度：0.91`,
     l2: `### 置信度的完整生命周期（事实层视角）
@@ -314,7 +314,7 @@ def query_knowledge_boundary(self, question: str) -> KnowledgeBoundary:
 | Claude | 训练数据中包含「I\'m not sure」表述，但触发条件不透明 | 模型自行判断何时不确定 |
 | 主动学习 (Active Learning) | 显式查询不确定性样本，请求人工标注 | 最纯粹的「已知的未知」——数据驱动 |
 | 异常检测 (Anomaly Detection) | 输入与训练分布偏差过大 → 标记为 OOD | 分布外检测就是「这是未知的未知」 |
-| GlassCortex | 四个隐式机制（loss_detection / planner gate / conflict / recall threshold）工作但不暴露 | 知道但不说 |
+| GlassCortex | 四个隐式机制（loss_detection / planner gate / conflict / 召回阈值）工作但不暴露 | 知道但不说 |
 
 ### 未解决的三个问题
 

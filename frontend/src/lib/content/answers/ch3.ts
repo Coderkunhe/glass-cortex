@@ -249,7 +249,7 @@ GlassCortex 的提示词包含两大部分（见 \`src/planner/intent.py\` 的 \
 
 ### 第二步：LLM API 调用
 
-**只有两条消息**：system（提示词）+ user（用户原文）。没有对话历史、没有检索结果——意图分类是对话管线的第一站，在召回记忆和工具调用之前。
+**只有两条消息**：system（提示词）+ user（用户原文）。没有对话历史、没有检索结果——意图分类是对话管线的第一站，在召回（recall）记忆和工具调用之前。
 
 调用参数：\`model=settings.llm_model\`、\`max_tokens=settings.planner_max_tokens\`、\`temperature=settings.planner_temperature\`。每次调用完成后，如果有 TokenLedger 注入，自动记录 prompt/completion tokens 用于成本追踪。
 

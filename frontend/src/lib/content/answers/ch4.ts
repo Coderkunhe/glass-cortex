@@ -28,7 +28,7 @@ LLM API 在每次调用后的 response 中返回 \`usage.prompt_tokens\` 和 \`u
 
 在调用之前，用目标模型的 tokenizer 库对文本做编码，得到精确的 token 数。比如 OpenAI 的 \`tiktoken\` 库、HuggingFace 的 \`AutoTokenizer\`。
 
-- **优点**：调用前就能拿到精确数字。可以做预算管理——「这段 system prompt 占了 1200 token，还剩 2896 给召回和对话历史」。
+- **优点**：调用前就能拿到精确数字。可以做预算管理——「这段 system prompt 占了 1200 token，还剩 2896 给召回（recall）和对话历史」。
 - **缺点**：每个模型有自己的 tokenizer，**token 数不通用**。同样一句话「我喜欢猫」，DeepSeek 的 tokenizer 可能数出来 5 个 token，Claude 的可能数出来 4 个——因为两个模型的分词粒度不同。没有「通用 token 数」这个概念。而且项目中如果用的是第三方 API（如 DeepSeek 兼容协议），tokenizer 库可能不完全匹配——DeepSeek 没有公开 tokenizer，用 tiktoken 做近似会有偏差。
 
 **第三层：字符级启发式估算**
@@ -445,7 +445,7 @@ recalled_tokens = max(0, total - base - user)
 
 1. **优先级**：召回记忆 > 老对话历史。如果用户问的问题需要某条历史记忆，那条召回必须留住；前两轮无关的对话可以先丢。
 2. **溢出触发**：当 \`usage_pct > 100%\`（\`overflow_occurred = True\`），溢出引擎介入——按策略丢老历史或压长消息。
-3. **压缩前后留痕**：\`recalled_tokens_before\` 字段记下溢出处理前的 recalled token 数。这样 UI 能展示「召回区本来有 2800 token，溢出处理后压到 1596」——你看到的不只是结果，还有「省了多少」。
+3. **压缩前后留痕**：\`recalled_tokens_before\` 字段记下溢出处理前的召回 token 数。这样 UI 能展示「召回区本来有 2800 token，溢出处理后压到 1596」——你看到的不只是结果，还有「省了多少」。
 
 ### 为什么不给每区定死预算
 
@@ -513,7 +513,7 @@ class ContextPartitions:
     overflow_occurred: bool       # 是否触发溢出
     overflow_details: str
     is_empty: bool
-    recalled_tokens_before: int   # 优化前 recalled token 数（压缩/截断前）
+    recalled_tokens_before: int   # 优化前召回 token 数（压缩/截断前）
 \`\`\`
 
 ### 分区预算的数据通路
@@ -524,9 +524,9 @@ class ContextPartitions:
 |---|---|---|
 | \`base_tokens\` | 系统 prompt 开销 | system zone |
 | \`user_message_tokens\` | 当前用户消息 | history zone（当前轮） |
-| \`total_estimated_tokens\` | 组装后总 token | 驱动 recalled 推导 |
+| \`total_estimated_tokens\` | 组装后总 token | 驱动召回区推导 |
 | \`window_size\` | 上下文窗口（默认 4096） | usage_pct 分母 |
-| \`recalled_items\` | 召回记忆逐条 | recalled zone 明细 |
+| \`recalled_items\` | 召回记忆逐条 | 召回区明细 |
 
 注意**分区 token 与调用点 token 是两个维度**——这正是 [q4.5](#q4.5) 区分的「调用点级归因」vs「分区级归因」。\`token_ledger.py\` 按「谁调了 API」记账（planner/chat/fact_extraction），\`partition.py\` 按「这段 token 在 prompt 哪一段」拆解（system/recalled/history/tools）。两者正交：一次 chat 调用的 15000 prompt token，可以同时被分区拆成「system 800 + recalled 1200 + history 10000 + user 3000」。
 
@@ -553,7 +553,7 @@ class ContextPartitions:
 
 ### 学术前沿
 
-- **预算感知检索（Budget-Constrained Retrieval）**：信息检索领域的成熟方向。给定预算 B，从候选集里选子集最大化总相关性，约束是子集 token 总和 ≤ B。这是 0/1 背包问题的变体——NP-hard，但贪心（按 value/cost 比排序）在实践中接近最优。GlassCortex 的 recalled zone 用相关度排序近似了这个贪心解，但没显式做「cost 约束下的 value 最大化」——召回到窗口填满为止，而非「价值低于阈值的就不召」。
+- **预算感知检索（Budget-Constrained Retrieval）**：信息检索领域的成熟方向。给定预算 B，从候选集里选子集最大化总相关性，约束是子集 token 总和 ≤ B。这是 0/1 背包问题的变体——NP-hard，但贪心（按 value/cost 比排序）在实践中接近最优。GlassCortex 的召回区用相关度排序近似了这个贪心解，但没显式做「cost 约束下的 value 最大化」——召回到窗口填满为止，而非「价值低于阈值的就不召」。
 - **自适应上下文压缩（Adaptive Context Compression）**：研究显示，prompt 不同段对输出的贡献度差异巨大——system prompt 和最近几轮对话贡献最大，中间的历史贡献最低。ACELoss 等方法用注意力分析动态决定哪段压缩、哪段保留，比静态分区更精细。但需要模型暴露注意力权重，闭源 API 不支持。
 - **K-V Cache 的分区复用**：推理引擎层（vLLM / SGLang）的 K-V cache 管理本质也是一种「分区预算」——哪些前缀的 K-V 留在显存复用（Anthropic Prompt Caching 的底层机制），哪些淘汰。这是把分区预算下沉到显存管理，对应用透明。
 
@@ -561,7 +561,7 @@ class ContextPartitions:
 
 1. **分区边界的 tokenizer 依赖**：要精确算「system 占 800 token」，需要模型原生 tokenizer。DeepSeek 未公开 tokenizer，\`compute_partitions\` 依赖 ChatEngine 用 \`_estimate_tokens()\` 算的 \`base_tokens\`——这是字符启发式估算，误差 10-20%。分区预算的「边界」因此是近似的，对「判断溢出」够用，对「精确到个位的预算卡控」不够。
 2. **多轮预算的连续性**：当前每轮独立计算分区。但理想情况是「第 3 轮 system 已占 800，第 4 轮 system 不变就不该重复计」——跨轮的分区预算复用（类似 K-V cache 的前缀复用）能省。但需要追踪「哪些分区跨轮稳定」，应用层目前没这个状态。
-3. **预算与质量的量化关系**：召回区给 1500 token 还是 2000 token，回答质量差多少？当前没有这个映射函数。没有它，「动态调配」就缺一个量化的优化目标——调配成什么样算「最优」？这需要离线评估：固定问题集，扫不同 recalled 预算，测回答质量曲线，找拐点。
+3. **预算与质量的量化关系**：召回区给 1500 token 还是 2000 token，回答质量差多少？当前没有这个映射函数。没有它，「动态调配」就缺一个量化的优化目标——调配成什么样算「最优」？这需要离线评估：固定问题集，扫不同召回区预算，测回答质量曲线，找拐点。
 4. **工具定义区的预算**：当前 tools 分区恒为 0——Phase 71 交付了 \`/mcp/tools\` 工具注册表（memory_search / document_search 的 inputSchema），但工具 schema 尚未注入 ChatEngine 的 LLM 请求，tools 分区仍不计数。一旦把 schema 注入请求，工具定义会占据可观 token（一个 MCP server 的 schema 可能 500-2000 token）。多工具场景下「工具描述本身」会变成预算大户——需要工具描述的精简策略（只列调用到的工具 schema）。
 
 > 置信度：0.85`,
@@ -1298,7 +1298,7 @@ Token 浪费检测就是这件事。[q4.5](#q4.5) 的归因告诉你"花了多�
 | 浪费模式 | 症状 | 为什么是浪费 |
 |---------|------|-------------|
 | **重复上下文** | 同一信息在 system prompt + recalled + history 出现多次 | 同样的信息塞了两三份 token，模型只需要一份 |
-| **无效召回** | recalled zone 塞了 5 条记忆，模型回答只用了 1 条 | 另外 4 条的 token 白花——塞了但没被引用 |
+| **无效召回** | 召回区塞了 5 条记忆，模型回答只用了 1 条 | 另外 4 条的 token 白花——塞了但没被引用 |
 | **固定开销虚高** | system prompt（base_tokens）占窗口 30%+ | 每轮都花一遍固定大头，挤压了真正有用的召回和历史 |
 
 ### GlassCortex 已经有的"浪费"字段——和它量的不是一回事
@@ -1314,7 +1314,7 @@ self.wasted_tokens = (self.memories_token_before - self.memories_token_after) + 
 
 拆开看这个公式：
 
-- \`memories_token_before - memories_token_after\` = **被溢出策略丢掉的 recalled token**（召回了但窗口装不下，丢了）
+- \`memories_token_before - memories_token_after\` = **被溢出策略丢掉的召回 token**（召回了但窗口装不下，丢了）
 - \`max(0, window_size - total_estimated_tokens)\` = **窗口闲置量**（窗口没装满，空着的那部分）
 
 这两个加起来是**结构性浪费**——"丢掉的 + 没装满的"。它**不包含**本问题问的"塞进去了但没产生价值"那种**语义浪费**。一条召回记忆被塞进了 prompt、模型却没引用——它没被丢、也没让窗口闲置，\`wasted_tokens\` 看不见它，但它确实是浪费。
@@ -1390,11 +1390,11 @@ self.wasted_tokens = (self.memories_token_before - self.memories_token_after) + 
 
 **重复上下文（跨分区去重）**
 
-system prompt 里的"你是 AI 助手"、recalled 里的某条记忆、history 里用户刚说的话——三处可能包含相同信息。检测：对每个分区的文本做嵌入，跨分区算余弦相似度，>0.9 的标记为重复。GlassCortex 的 \`EmbeddingCache\`（\`src/cache.py\`，threshold 0.95）已有 FAISS + 嵌入基础设施，复用它做跨分区比对是低成本扩展。但 \`compute_partitions()\` 当前不接收"其他分区文本"作为输入——要加重复检测，需在分区计算时跨 zone 比对 \`items\` 字段。
+system prompt 里的"你是 AI 助手"、召回区里的某条记忆、history 里用户刚说的话——三处可能包含相同信息。检测：对每个分区的文本做嵌入，跨分区算余弦相似度，>0.9 的标记为重复。GlassCortex 的 \`EmbeddingCache\`（\`src/cache.py\`，threshold 0.95）已有 FAISS + 嵌入基础设施，复用它做跨分区比对是低成本扩展。但 \`compute_partitions()\` 当前不接收"其他分区文本"作为输入——要加重复检测，需在分区计算时跨 zone 比对 \`items\` 字段。
 
 **无效召回（贡献度追溯）**
 
-最精确的方法是注意力归因——看模型生成 completion 时对 recalled zone 各条记忆的注意力权重。但 DeepSeek/Claude 等闭源 API 不返回注意力。退而求其次的三种代理：
+最精确的方法是注意力归因——看模型生成 completion 时对 召回区各条记忆的注意力权重。但 DeepSeek/Claude 等闭源 API 不返回注意力。退而求其次的三种代理：
 
 1. **关键词重叠**：召回条目的关键词是否出现在 completion 中。简单但漏报高（隐式引用测不到）。
 2. **ablation**：删掉某条召回重跑，看 completion 变多少。精确但成本翻倍（每条召回都要重跑一次）。
@@ -1428,7 +1428,7 @@ system prompt 里的"你是 AI 助手"、recalled 里的某条记忆、history �
 
 ### 学术与工程前沿
 
-- **Token-level Provenance（注意力归因）**：一篇 workshop paper「Towards Token-Level Provenance for LLM Outputs」原型实现了"输出第 N 个 token 主要受 input 哪段影响"的追溯。它需要完整的前向传播记录（不能用 KV cache 加速），计算开销巨大。但这是语义浪费检测的**理论终极解**——能精确说出"这条 recalled 记忆对 completion 贡献了 3 个 token"。
+- **Token-level Provenance（注意力归因）**：一篇 workshop paper「Towards Token-Level Provenance for LLM Outputs」原型实现了"输出第 N 个 token 主要受 input 哪段影响"的追溯。它需要完整的前向传播记录（不能用 KV cache 加速），计算开销巨大。但这是语义浪费检测的**理论终极解**——能精确说出"这条召回的记忆对 completion 贡献了 3 个 token"。
 - **Context Ablation 评估**：研究中的标准评估方法——逐段删 prompt，看回答质量曲线，找出"删了不影响质量"的段就是浪费段。代价是每段一次重跑，只适合离线评估，无法在线实时检测。
 - **Anthropic Context Editing（2025）**：Claude 引入了模型层的"上下文编辑"——系统标注哪些段后续可丢，模型内部维护滑动窗口。这把"浪费检测 + 丢弃"下沉到模型层，应用层不用自己检测。但只对 Claude 生态有效，且模型自己决定丢什么，对应用不透明。
 
@@ -1436,7 +1436,7 @@ system prompt 里的"你是 AI 助手"、recalled 里的某条记忆、history �
 
 1. **检测成本 vs 节省的悖论**：L3 的 ablation / LLM-as-judge 检测本身要花 token。如果检测一条浪费要花 100 token、而它省下来只有 50 token，检测就是亏的。浪费检测的性价比边界在哪？只有"高浪费 + 高频出现"的模式才值得检测成本。
 2. **价值的时间维度**：一条召回这次没用，但下一轮用户追问时恰好需要——它是"本次浪费"还是"预热投资"？浪费判断不能只看单轮，需要跨轮追踪。GlassCortex 当前是单轮分区计算（[q4.3](#q4.3) 未解决问题 2），跨轮价值追踪更远。
-3. **重复的语义判定**：跨分区文本"相似"≠"重复"。system prompt 的"你是 AI 助手"和 recalled 里的"用户认为 AI 是助手"——文本相似但语义角色不同，去重会误杀。需要语义级去重而非文本级，成本更高。
+3. **重复的语义判定**：跨分区文本"相似"≠"重复"。system prompt 的"你是 AI 助手"和 召回区里的"用户认为 AI 是助手"——文本相似但语义角色不同，去重会误杀。需要语义级去重而非文本级，成本更高。
 4. **浪费检测的闭合回路**：检测出浪费后做什么？自动删？标记供人工审？删错了（其实是隐式有用的）反而降低质量。检测系统需要"删了观察质量、质量降了就恢复"的反馈回路——这已经是自适应上下文管理的范畴，远超当前架构。
 
 > 置信度：0.80`,
