@@ -1,6 +1,6 @@
 # 交接断点板（Handoff Board）
 
-> 最后更新: 2026-12-13 (Phase 66 Batch 157 · 三元组统一)
+> 最后更新: 2026-12-13 (Phase 66 B156→B157 L5 拉通)
 > **规则**：每批 commit 前更新本文件「当前断点」段。新会话首条读本文件即知断点，**无需再记接头暗号**。
 > 快速查看：`make handoff` 打印当前断点段。`make check-docs` 基线会自动浮出 `🔖 当前断点` 行（SessionStart hook 每次重启都跑 → 重启即见，无需记暗号），并在断点板落后于需求日志时告警。
 
@@ -8,19 +8,20 @@
 
 ## 🔖 当前断点（下一步直接做这个）
 
-**Phase 66 Batch 157 已闭环 ✅（三元组统一 · Q2-1 🔴 第二项）** — ch2.ts 2 处术语统一：首次英文括号「事实三元组（triple）」（q2.1）+ 正文英文词「每个 triple」→「每个三元组」（q2.8）。全量映射发现 52 行英文 triple 中 50 处为代码符号（`Triple` 类名 + `triple` 变量等），保留原样。
+**Phase 66 B156→B157 L5 拉通已闭环 ✅** — 对抗审查修复 2 处同章英文括号标注（q2.7「Overnight Consolidation」+ q2.27 标题「Consolidation」→ 去括号）+ 修正文档定位错误（B157 改动实为 q2.2）。checkpoint 复位，累积清零。
 
 **下一步（Phase 66 Batch 158 — 召回统一 · 🔴 第一梯队）**：
 1. **统一「召回」**：recall → 召回（每章首次「召回（recall）」）。ch2 中英混用（140 中文 + 91 英文 recall）。
 2. **验证**：content-integrity + vitest（内容文件非纯文档）+ make check-docs。
 3. **后续**：B159 Token 大小写 · B160 计划规划（最复杂，区分 plan/planning）。
 
-- **L5 拉通**：B156+B157 累积 **2/2** → **B158 提交前必须先 L5 拉通**（l5-gate git 反推已确认 B156 累积 1/2，B157 提交后变 2/2）。
+- **L5 拉通**：✅ 已做（B156→B157），checkpoint 复位，B158 提交前累积 0、无需再拉通。
 - **Q2 剩余**：Q2-2 答案↔`src/` 实现对照 · Q2-3 外部事实校验。
 
 ## 📌 上一步完成
 
-- **Phase 66 Batch 157** — 三元组统一（Q2-1 🔴 第二项）。ch2.ts 2 处替换：首次英文括号「事实三元组（triple）」+ 正文「每个 triple」→「每个三元组」。全量映射发现 52 行英文 triple 中 50 处为代码符号（`Triple` 类名 + `triple` 变量），保留原样。
+- **Phase 66 B156→B157 L5 拉通** — 对抗审查修复 2 处同章英文括号标注 + 文档定位修正（q2.8→q2.2）。checkpoint 复位。
+- **Phase 66 Batch 157** — 三元组统一（Q2-1 🔴 第二项）。ch2.ts 2 处替换：首次英文括号「事实三元组（triple）」+ 正文「每个 triple」→「每个三元组」（q2.2）。全量映射发现 52 行英文 triple 中 50 处为代码符号（`Triple` 类名 + `triple` 变量），保留原样。
 - **Phase 66 Batch 156** — 记忆固化统一（Q2-1 🔴 首项）。ch2.ts 30 处替换：错别字「固话」18 处 +「巩固」11 处 + 正文 consolidation 1 处 →「固化」。代码符号保留。
 - **Phase 1000 Batch 170** — L5 拉通（B166 累积）+ call_point 残留修复。发现 B166 call_point 修正不彻底：4 处 `TokenLedger.call_point` `"intent"`→`"planner"` + 1 处 `ApiTrace.caller` 注释混淆（真实 `chat`/`compression`）。当场修复 + checkpoint 复位。
 - **Phase 1000 Batch 169** — 治理：L5 表述消歧。CLAUDE.md 五层自检分级矩阵点明「L5 频率特殊 = 每 2 批拉通」，消除与 L1-L4「每批」并列的看走眼。纯文档。
