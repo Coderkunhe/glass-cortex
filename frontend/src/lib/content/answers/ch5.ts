@@ -426,7 +426,7 @@ class HierarchicalRecallStrategy:
     priority: "P3",
     confidence: { l0: 0.90, l1: 0.88, l2: 0.85, l3: 0.80 },
     overallConfidence: 0.80,
-    l0: 'GlassCortex 没有集中的 Token 预算分配器。预算是一行配置 \`Settings.context_window_size = 4096\`（[config.py:188](/src/config.py)），四层（system/recalled/history/tools）在同一个窗口里**隐式竞争**，溢出处理作为唯一的"公平机制"。\`TokenLedger\` 按 \`call_point\`（chat/intent/fact_extraction）独立记账但**不参与决策**。结论：Token 预算目前是**"先到先得 + 溢出清理"的被动模型**，不是集中分配模型。缺少的是一个真正读过各层需求后做预算分配的仲裁层。',
+    l0: 'GlassCortex 没有集中的 Token 预算分配器。预算是一行配置 \`Settings.context_window_size = 4096\`（[config.py:188](/src/config.py)），四层（system/recalled/history/tools）在同一个窗口里**隐式竞争**，溢出处理作为唯一的"公平机制"。\`TokenLedger\` 按 \`call_point\`（chat/planner/fact_extraction）独立记账但**不参与决策**。结论：Token 预算目前是**"先到先得 + 溢出清理"的被动模型**，不是集中分配模型。缺少的是一个真正读过各层需求后做预算分配的仲裁层。',
     l1: `去吧台点了一杯酒。调酒师（预算分配者）问你想喝什么——你说"随便"。调酒师看着吧台上的四个酒瓶（四层），从第一个瓶倒了八成满（system），又拿第二个瓶倒了五成（recalled），发现杯子快满了，第三个和第四个瓶子各只倒了一点点（history/tools）。
 
 这个"随便"就是 GlassCortex 的默认配置——\`Settings.context_window_size = 4096\`。系统没有问各层"你需要多少"就开工了。谁来倒？谁来分？答案是**没人主动分**——靠的是溢出后的后处理。
@@ -471,7 +471,7 @@ elif strategy == "summarize":
 \`TokenLedger\`（[token_ledger.py:34](/src/token_ledger.py)）通过 setter 注入到各引擎，记录了四个 \`call_point\` 的 token 消耗：
 
 - \`"chat"\`（ChatEngine.generate 主回复）
-- \`"intent"\`（Planner 意图分类）
+- \`"planner"\`（Planner 意图分类）
 - \`"fact_extraction"\`（FactExtractor 事实抽取）
 - \`"compression_savings"\`（消息压缩节省）
 
@@ -545,7 +545,7 @@ class BudgetAllocator:
 # token_ledger.py:99-129 - summary() 输出
 {
     "chat": {"count": 1, "prompt_tokens": 320, "completion_tokens": 150, "total_tokens": 470},
-    "intent": {"count": 1, "prompt_tokens": 85, "completion_tokens": 25, "total_tokens": 110},
+    "planner": {"count": 1, "prompt_tokens": 85, "completion_tokens": 25, "total_tokens": 110},
     "fact_extraction": {"count": 1, "prompt_tokens": 520, "completion_tokens": 180, "total_tokens": 700},
     "total": {"count": 3, "prompt_tokens": 925, "completion_tokens": 355, "total_tokens": 1280}
 }
@@ -842,7 +842,7 @@ CREATE TABLE pipeline_trace (
 
 \`\`\`python
 class ApiTrace(BaseModel):
-    caller: str            # "chat" / "intent" / "fact_extraction"
+    caller: str            # "chat" / "compression"
     model: str             # 使用的模型
     temperature: float
     max_tokens: int
@@ -858,7 +858,7 @@ class ApiTrace(BaseModel):
 \`\`\`python
 # 按 call_point 累计
 TokenLedger.record(call_point="chat", prompt_tokens=320, completion_tokens=150)
-TokenLedger.record(call_point="intent", prompt_tokens=85, completion_tokens=25)
+TokenLedger.record(call_point="planner", prompt_tokens=85, completion_tokens=25)
 TokenLedger.record(call_point="fact_extraction", prompt_tokens=520, completion_tokens=180)
 \`\`\`
 

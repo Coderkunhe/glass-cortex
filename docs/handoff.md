@@ -1,6 +1,6 @@
 # 交接断点板（Handoff Board）
 
-> 最后更新: 2026-12-13 (Phase 1000 Batch 169 · L5 表述消歧)
+> 最后更新: 2026-12-13 (Phase 1000 Batch 170 · L5 拉通 + call_point 残留修复)
 > **规则**：每批 commit 前更新本文件「当前断点」段。新会话首条读本文件即知断点，**无需再记接头暗号**。
 > 快速查看：`make handoff` 打印当前断点段。`make check-docs` 基线会自动浮出 `🔖 当前断点` 行（SessionStart hook 每次重启都跑 → 重启即见，无需记暗号），并在断点板落后于需求日志时告警。
 
@@ -8,19 +8,19 @@
 
 ## 🔖 当前断点（下一步直接做这个）
 
-**Phase 66 Batch 155 + Phase 1000 Batch 169 已闭环 ✅（Q2-1 术语基线 + L5 表述消歧）** — 全量术语扫描 20 核心概念 + 建 `docs/terminology.md` 术语基线表。量化术语债：🔴 5 项三套叫法/大规模混用（固化/三元组/Token 大小写/计划规划/召回）+ 🟠 12 项中英混用 + 🟢 3 项基本一致。重灾区 ch2（记忆系统，覆盖 9 术语）。三决策已 sign-off：子编号 Q2-1/2/3 冻结 · Phase 归属 Phase 66 Learn · 术语原则中文为主 + 首次英文括号。
+**Phase 1000 Batch 170 已闭环 ✅（L5 拉通 + call_point 残留修复）** — L5 拉通（content 类型，B166 累积 1 批）发现 B166 call_point 修正不彻底：4 处 `TokenLedger.call_point` 残留 `"intent"`（应 `planner`）+ 1 处 `ApiTrace.caller` 注释混淆（真实值 `chat`/`compression`）。已全部修复，checkpoint 复位归 0。
 
-**下一步（Phase 66 Batch 156 — L5 拉通 + 记忆固化统一 · 🔴 示范批）**：
-1. **L5 拉通前置**（B166→B156 跨批，变更类型 content）：当前累积 1/2，B156 提交内容文件（feat/fix 类型）会累积到 2 触发 l5-gate.sh 阻断。**先**写 L5 报告（跨批叙事一致性 + 文档新鲜度）→ 提交复位 checkpoint → **再**动手术语替换。
-2. **统一「记忆固化」**：固化/巩固/consolidation → 固化（每章首次「固化（consolidation）」）。涉及 ch1/ch2/ch3/ch8 约 87 处，逐处判断「巩固」是否有别义。
-3. **验证**：content-integrity + vitest（内容文件非纯文档）+ make check-docs。
-4. **后续**：B157 三元组 · B158 召回 · B159 Token 大小写 · B160 计划规划（最复杂，区分 plan/planning）。
+**下一步（Phase 66 Batch 156 — 记忆固化统一 · 🔴 示范批）**：
+1. **统一「记忆固化」**：固化/巩固/consolidation → 固化（每章首次「固化（consolidation）」）。涉及 ch1/ch2/ch3/ch8 约 87 处，逐处判断「巩固」是否有别义。
+2. **验证**：content-integrity + vitest（内容文件非纯文档）+ make check-docs。
+3. **后续**：B157 三元组 · B158 召回 · B159 Token 大小写 · B160 计划规划（最复杂，区分 plan/planning）。
 
-- **L5 拉通**：当前累积 **1/2**（`fix(Phase 1000 Batch 166)` 计入；B155/B165/B167/B168 均 `docs` 纯文档批，l5-gate.sh 只统计 `feat|fix` 类型故不计入）。B156 术语统一改内容文件（ch*.ts，`feat|fix` 类型），提交时累积到 2 → **B156 提交前必须先 L5 拉通**。
+- **L5 拉通**：已复位（B170，累积 **0/2**）。B156 提交内容文件（feat 类型）后累积 1/2，不触发 gate。
 - **Q2 剩余**：Q2-2 答案↔`src/` 实现对照 · Q2-3 外部事实校验。
 
 ## 📌 上一步完成
 
+- **Phase 1000 Batch 170** — L5 拉通（B166 累积）+ call_point 残留修复。发现 B166 call_point 修正不彻底：4 处 `TokenLedger.call_point` `"intent"`→`"planner"` + 1 处 `ApiTrace.caller` 注释混淆（真实 `chat`/`compression`）。当场修复 + checkpoint 复位。
 - **Phase 1000 Batch 169** — 治理：L5 表述消歧。CLAUDE.md 五层自检分级矩阵点明「L5 频率特殊 = 每 2 批拉通」，消除与 L1-L4「每批」并列的看走眼。纯文档。
 - **Phase 66 Batch 155** — Q2-1 术语一致性基线。建 `docs/terminology.md` 术语基线表（20 核心概念）+ 4 决策 sign-off（子编号/Phase 归属/术语原则/括号规则）。
 - **Phase 1000 Batch 168** — 治理：规则引用前缀消歧 + B[0-9] 冻结。工程规则 13 追加「引用前缀铁律」+ 扫活跃文档 19/20/21 裸引用补前缀 + master-backlog I-158 冻结 B[0-9] 清理（永不执行）。纯文档。
