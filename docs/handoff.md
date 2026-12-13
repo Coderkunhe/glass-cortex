@@ -1,6 +1,6 @@
 # 交接断点板（Handoff Board）
 
-> 最后更新: 2026-12-13 (Phase 66 B161 情节统一已闭环 · B162 事实待做)
+> 最后更新: 2026-12-13 (Phase 66 B162 事实统一已闭环 · B163 意图待做)
 > **规则**：每批 commit 前更新本文件「当前断点」段。新会话首条读本文件即知断点，**无需再记接头暗号**。
 > 快速查看：`make handoff` 打印当前断点段。`make check-docs` 基线会自动浮出 `🔖 当前断点` 行（SessionStart hook 每次重启都跑 → 重启即见，无需记暗号），并在断点板落后于需求日志时告警。
 
@@ -8,13 +8,13 @@
 
 ## 🔖 当前断点（下一步直接做这个）
 
-**Phase 66 Batch 161 — 情节统一已闭环 ✅** — 4 内容文件 78 处正文英文 `episode`/`Episode`/`episodes` →「情节」（ch1 8 + ch2 40 + ch5 27 + ch6 3）。首次括号「情节（episode）」每章一次。代码符号（`add_episode()`/`episodes` 表/`_store_episode()`/mermaid `episode:` 等）保留。tsc 0 · eslint 0 · vitest 1865。
+**Phase 66 Batch 162 — 事实统一已闭环 ✅** — 4 内容文件 50 处正文英文 `fact`/`Fact`/`facts` →「事实」（ch1 7 + ch2 38 + ch5 1 + ch8 4）。首次括号「事实（fact）」每章一次（ch1/ch2/ch8）。附带修 ch2:1159「法典」typo。代码符号（`add_fact()`/`facts` 表/`FactExtractor`/`fact_extraction` 等）保留。tsc 0 · eslint 0 · vitest 1865。L5 拉通（B161+B162）完成。
 
-**下一步（Phase 66 Batch 162 — 事实 fact 统一 · Q2-1 🟠 第二梯队第二项）**：
-1. **补中文叫法「事实（fact）」**：terminology.md #10 标记 ch2 347/231、ch1 53/18、ch8 50/33 中英混用（宽口径），正文英文 `fact`/`Fact` →「事实」，首次括号「事实（fact）」。代码符号（`add_fact()`/`fact_initial_confidence`/`facts` 表/`_dedup_and_store()` 等）保留。
-2. **开工前**：精确全量映射（纪律 21），逐词排除代码符号，勿整行 `rg -v`（B160 教训）。
+**下一步（Phase 66 Batch 163 — 意图 intent 统一 · Q2-1 🟠 第二梯队第三项）**：
+1. **补中文叫法「意图（intent）」**：terminology.md #12 标记 ch3 180/68、ch8 21/22 中英混用（宽口径），正文英文 `intent` →「意图」，首次括号「意图（intent）」。代码符号（`intent.py`/`classify_intent()`/`IntentResult`/`intent_result`/`plan_cat` 等）保留。
+2. **开工前**：精确全量映射（纪律 21），逐词排除代码符号，勿整行 `rg -v`（B160 教训）。**mermaid 节点标签内的中文叙述英文也须译**（B162 对抗审查教训：冷热演化图 facts、缓存层 fact 漏译）。
 3. **验证**：vitest + make check-docs。
-4. **L5 门禁**：B161 为第二梯队第 1 批，B162 提交前必须触发 L5 拉通（累积 2 批）。
+4. **L5 门禁**：B162 后 checkpoint 已复位，B164 提交前触发下一次拉通。
 
 - **Q2-1 🟠 第二梯队排批（用户 2026-12-13 sign-off）**：B161 情节 → B162 事实 → B163 意图 → B164 衰减 → B165 遗忘 → B166 嵌入 → B167 向量 → B168 反思 → B169 相似度 → B170 溢出 → B171 缓存 → B172 检索+🟢收尾（上下文窗口/预算/成本定价）。每 2 批 L5 拉通。
 

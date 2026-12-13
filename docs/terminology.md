@@ -4,7 +4,7 @@
 > **标准叫法原则**：中文为主 + 首次英文括号（用户 2026-12-13 sign-off）。
 > **英文括号规则**（2026-12-13 用户确认）：每个章节内该术语**首次出现**时标注英文原文「固化（consolidation）」，同章后续只用中文。
 > **计数口径**：下表「变体分布」为 `grep` 匹配**行数**（含派生词，如 `token` 匹配 `tokens`/`token_ledger`），是分布指标而非精确词频。精确替换须在统一批逐处判断上下文。
-> **最后更新**：2026-12-13（Phase 66 Batch 161）
+> **最后更新**：2026-12-13（Phase 66 Batch 162）
 
 ---
 
@@ -105,7 +105,15 @@
 
 **9. 遗忘** — 标准：遗忘（forgetting）。ch2 94/14、ch6 9/8 中英混用。统一为「遗忘（forgetting）」。
 
-**10. 事实** — 标准：事实（fact）。ch2 347/231、ch1 53/18、ch8 50/33 中英混用。统一为「事实（fact）」。
+**10. 事实** — 标准：事实（fact）✅ B162 已统一
+| 章 | 事实 | fact |
+|:--:|:--:|:--:|
+| ch1 | 62 | 代码符号保留 |
+| ch2 | 548 | 代码符号保留 |
+| ch5 | 10 | 代码符号保留 |
+| ch8 | 64 | 代码符号保留 |
+
+→ B162 已统一（42 处正文 + 3 首注 + 1 typo）：正文英文 `fact`/`Fact`/`facts` →「事实」（ch1 7 · ch2 31 · ch5 1 · ch8 3），每章首次「事实（fact）」（ch1/ch2/ch8）。附带修 ch2:1159「法典」→「事实」typo。代码符号保留（`fact.py`/`FactExtractor`/`FactStore`/`add_fact()`/`facts` 表/`fact_initial_confidence`/`fact_extraction` 调用点/mermaid `FACT` 节点等）。ch4/ch7 全为 `fact_extraction` 调用点/`FactExtractor` 类，0 处正文翻译。与「情节（episode）」区分（语义记忆 vs 情节记忆）。
 
 **11. 情节** — 标准：情节（episode）✅ B161 已统一
 | 章 | 情节 | episode |

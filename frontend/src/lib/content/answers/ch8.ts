@@ -10,7 +10,7 @@ export const CH8_ANSWERS: Answer[] = [
     priority: "P3",
     confidence: { l0: 0.93, l1: 0.91, l2: 0.88, l3: 0.85 },
     overallConfidence: 0.85,
-    l0: 'GlassCortex 有完整的置信度赋值体系——四个 Planner 模块共享同一套常量（_FALLBACK_CONFIDENCE=0.3 / _DEFAULT_CONFIDENCE=0.5），事实层有 merge boost + conflict penalty 的置信度更新机制，召回（recall）的 score 是 similarity × confidence——但所有这些数字都没有与"实际准确率"做对比的反馈回路，校准链路在当前代码中是断开的。',
+    l0: 'GlassCortex 有完整的置信度赋值体系——四个 Planner 模块共享同一套常量（_FALLBACK_CONFIDENCE=0.3 / _DEFAULT_CONFIDENCE=0.5），事实（fact）层有 merge boost + conflict penalty 的置信度更新机制，召回（recall）的 score 是 similarity × confidence——但所有这些数字都没有与"实际准确率"做对比的反馈回路，校准链路在当前代码中是断开的。',
     l1: `假设你雇了一个天气预报员。每天早晨他说"今天有 70% 的概率下雨"，你打开窗一看——晴空万里。第二天、第三天同样的事发生。问题是：这个 70% 的"置信度"和实际的下雨频率之间没有任何校准机制——预报员从不回头看"我说 70% 的那些天，到底下了多少天雨"。
 
 GlassCortex 的置信度系统恰好处于这个状态。它有足够精准的数字，但校准回路是断开的。
@@ -98,8 +98,8 @@ graph TD
 | 产生源 | 赋值方式 | 能否被验证 | 代码位置 |
 |--------|---------|:--------:|---------|
 | Planner 常量 | 启发式硬编码 (0.3/0.5) | ❌ 无反馈采集 | \`intent.py:34\` \`plan.py:28\` \`replan.py:29\` \`reflection.py:28\` |
-| Fact merge boost | 公式固定 (+0.145) | ❌ | \`fact.py:307\` \`config.py:78-79\` |
-| Fact conflict penalty | 固定 (-0.2) | ❌ | \`fact.py:328-351\` \`config.py:81\` |
+| 事实合并增强 | 公式固定 (+0.145) | ❌ | \`fact.py:307\` \`config.py:78-79\` |
+| 事实冲突惩罚 | 固定 (-0.2) | ❌ | \`fact.py:328-351\` \`config.py:81\` |
 | 召回过滤 | threshold=0.1 | ❌ | \`recall.py:87\` \`config.py:51\` |
 
 > 置信度：0.91`,
@@ -567,7 +567,7 @@ graph TD
 
     subgraph 能做但不知道["⚠️ 能做但未声明"]
         EMBED["嵌入模型<br/>all-MiniLM-L6-v2<br/>384 维向量"]
-        CACHE["缓存层<br/>bootstrap.py<br/>embedding + fact 缓存"]
+        CACHE["缓存层<br/>bootstrap.py<br/>embedding + 事实缓存"]
         DECAY["遗忘引擎<br/>decay_all()<br/>按小时衰减"]
     end
 
@@ -620,7 +620,7 @@ graph TD
 |------|---------|------|---------|
 | 对话生成 | \`chat/engine.py\` | Token 计量 | \`token_ledger.py\` |
 | 流式响应 | \`api/routers/chat.py\` | 嵌入向量化 | \`embed.py\` |
-| 记忆 CRUD | \`api/routers/memory.py\` | 缓存（embedding+fact） | \`bootstrap.py\` / \`cache.py\` |
+| 记忆 CRUD | \`api/routers/memory.py\` | 缓存（embedding+事实） | \`bootstrap.py\` / \`cache.py\` |
 | 上下文分区查询 | \`api/routers/context.py\` | 遗忘衰减 | \`memory/forget.py\` |
 | 反思引擎 | \`planner/reflection.py\` | 重规划检测 | \`planner/replan.py\` |
 
