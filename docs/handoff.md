@@ -8,13 +8,13 @@
 
 ## 🔖 当前断点（下一步直接做这个）
 
-**Phase 66 Batch 162 — 事实统一已闭环 ✅** — 4 内容文件 50 处正文英文 `fact`/`Fact`/`facts` →「事实」（ch1 7 + ch2 38 + ch5 1 + ch8 4）。首次括号「事实（fact）」每章一次（ch1/ch2/ch8）。附带修 ch2:1159「法典」typo。代码符号（`add_fact()`/`facts` 表/`FactExtractor`/`fact_extraction` 等）保留。tsc 0 · eslint 0 · vitest 1865。L5 拉通（B161+B162）完成。
+**Phase 66 Batch 163 — 意图统一已闭环 ✅** — 8 内容文件：正文英文 `intent` →「意图」4 处（ch3:509/2397）+ 首次括号「意图（intent）」每章一次（8 章）。代码符号（`intent.py`/`classify_intent()`/`IntentResult`/`INTENT_CATEGORIES`/`intent_result`/`intent_category` 等）保留。技术专名（`Intent Drift`/`Multi-Intent`/`DIET` 全称/`Intent Classification`/`intent reversal`）保留。口语义「意图」（查询意图/用户意图/设计意图/矛盾的意图）不落首注。tsc 0 · eslint 0 · vitest 1865。
 
-**下一步（Phase 66 Batch 163 — 意图 intent 统一 · Q2-1 🟠 第二梯队第三项）**：
-1. **补中文叫法「意图（intent）」**：terminology.md #12 标记 ch3 180/68、ch8 21/22 中英混用（宽口径），正文英文 `intent` →「意图」，首次括号「意图（intent）」。代码符号（`intent.py`/`classify_intent()`/`IntentResult`/`intent_result`/`plan_cat` 等）保留。
-2. **开工前**：精确全量映射（纪律 21），逐词排除代码符号，勿整行 `rg -v`（B160 教训）。**mermaid 节点标签内的中文叙述英文也须译**（B162 对抗审查教训：冷热演化图 facts、缓存层 fact 漏译）。
+**下一步（Phase 66 Batch 164 — 衰减 decay 统一 · Q2-1 🟠 第二梯队第四项）**：
+1. **补中文叫法「衰减（decay）」**：terminology.md #15 标记 ch2 146/43、ch6 70/14 中英混用，正文英文 `decay` →「衰减」，首次括号「衰减（decay）」。代码符号（`decay_lambda`/`DecayCurve` 等）保留。
+2. **开工前**：精确全量映射（纪律 21），逐词排除代码符号，勿整行 `rg -v`（B160 教训）。
 3. **验证**：vitest + make check-docs。
-4. **L5 门禁**：B162 后 checkpoint 已复位，B164 提交前触发下一次拉通。
+4. **L5 门禁**：B163 后 checkpoint 累积 1/2，**B164 提交前触发下一次 L5 拉通**。
 
 - **Q2-1 🟠 第二梯队排批（用户 2026-12-13 sign-off）**：B161 情节 → B162 事实 → B163 意图 → B164 衰减 → B165 遗忘 → B166 嵌入 → B167 向量 → B168 反思 → B169 相似度 → B170 溢出 → B171 缓存 → B172 检索+🟢收尾（上下文窗口/预算/成本定价）。每 2 批 L5 拉通。
 

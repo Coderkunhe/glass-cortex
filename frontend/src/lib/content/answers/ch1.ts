@@ -1014,7 +1014,7 @@ def _estimate_tokens(text: str) -> int:
 以下能力是**语言无关**的——它们不关心输入是中文还是英文：
 - **FAISS 向量索引**（\`src/memory/index.py\`）：Embedding 本身是跨语言的，一个英文记忆和一个中文记忆都能在同一个向量空间中检索
 - **事实抽取**（\`src/memory/fact.py\`）：抽取规则基于语义模式（主谓宾三元组），不依赖特定语言
-- **意图分类**（\`src/planner/intent.py\`）：\`INTENT_CATEGORIES\` 的中文名称（"提问"/"指令"/"探索"/"闲聊"/"澄清"）是训练数据中的标注，如果输入是英文，分类质量会下降——因为 prompt 中的类别描述是中文的
+- **意图（intent）分类**（\`src/planner/intent.py\`）：\`INTENT_CATEGORIES\` 的中文名称（"提问"/"指令"/"探索"/"闲聊"/"澄清"）是训练数据中的标注，如果输入是英文，分类质量会下降——因为 prompt 中的类别描述是中文的
 
 #### 组件三：潜在的多语言问题点
 

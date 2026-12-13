@@ -547,7 +547,7 @@ ProcessDrawer（开发者视角）是默认**折叠**的——用户必须主动
 
 #### 第三层：聚合隔离（信息降级）
 
-TokenDashboardPanel 展示的是**聚合值**（每条调用点的总 Token），不展示 TokenLedger 中每个 \`record_chat_call\` / \`record_intent_classification\` 的逐条记录。用户看到的是「意图分类：152 Token」，不是 3 次调用的分别 58 + 62 + 32 Token。
+TokenDashboardPanel 展示的是**聚合值**（每条调用点的总 Token），不展示 TokenLedger 中每个 \`record_chat_call\` / \`record_intent_classification\` 的逐条记录。用户看到的是「意图（intent）分类：152 Token」，不是 3 次调用的分别 58 + 62 + 32 Token。
 
 \`\`\`typescript
 // TokenLedger 的 call_point 聚合（token_ledger.py）

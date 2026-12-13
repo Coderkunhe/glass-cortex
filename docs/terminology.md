@@ -125,7 +125,9 @@
 
 → B161 已统一（78 处正文）：英文 `episode`/`Episode`/`episodes` →「情节」，每章首次英文括号「情节（episode）」。代码符号保留（`add_episode()`/`delete_episode()`/`get_episodes_by_faiss_id()`/`get_all_episodes()`/`_store_episode()`/`episodes` 表/`episode_id`/`source_episode_id`/`episode` 变量/类型 `episode: Episode`/SQL `CREATE TABLE episodes`/字符串字面量 `"episode"`/mermaid `episode:` 节点标签等）。与「事实（fact）」区分（语义记忆 vs 情节记忆）。
 
-**12. 意图** — 标准：意图（intent）。ch3 180/68、ch8 21/22 中英混用。统一为「意图（intent）」。
+**12. 意图** — 标准：意图（intent）✅ B163 已统一
+
+→ B163 已统一（正文 4 处 + 首注 8 处）：正文英文 `intent` →「意图」（ch3 4 处）。首次英文括号「意图（intent）」每章一次（8 章）。代码符号保留（`intent.py`/`classify_intent()`/`_parse_intent()`/`_classify_via_api()`/`IntentResult`/`INTENT_CATEGORIES`/`IntentClassifier`/`intent_result`/`intent_category`/`intent_task`/`original_intent`/`revised_intent`/`fallback_intent`/`record_intent_classification`/字符串 `"intent"`/`ChatResponse.intent`/mermaid `INTENT` 节点 ID 等）。技术专名保留（`Intent Drift`/`Multi-Intent`/`Dual Intent and Entity Transformer`/`Intent Classification`/`intent reversal`）。口语义「意图」（查询意图/用户意图/设计意图/矛盾的意图）不落首注。
 
 **13. 反思** — 标准：反思（reflection）。ch3 25/6、ch8 21/14 中英混用。统一为「反思（reflection）」。
 

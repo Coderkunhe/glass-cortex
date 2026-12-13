@@ -248,7 +248,7 @@ GlassCortex 的 \`src/context/overflow_sim.py\` 实现了三种策略：
 
 最底层——**简单任务调便宜模型，复杂任务调贵模型**。比如「今天天气怎么样」用 cheaper model，复杂分析用 more capable model，省下的 Token 单价差可能达到 5-10 倍。
 
-GlassCortex 的 ModelRouter（Phase 55）已实现基础模型路由——\`decide()\` 方法基于意图分类结果（闲聊/澄清 → simple_model，提问/指令/探索 → complex_model），\`execute_with_fallback()\` 在主模型失败时自动回退到备用模型。通过 \`routing_enabled\` 配置开关启用（默认关闭）。路由决策作为 \`RoutingInfo\` 字段返回在 ChatResponse 中，前端 ModelRoutingCard 展示。更精细的成本-质量帕累托优化和 CPU 指标仪表盘为远期方向。
+GlassCortex 的 ModelRouter（Phase 55）已实现基础模型路由——\`decide()\` 方法基于意图（intent）分类结果（闲聊/澄清 → simple_model，提问/指令/探索 → complex_model），\`execute_with_fallback()\` 在主模型失败时自动回退到备用模型。通过 \`routing_enabled\` 配置开关启用（默认关闭）。路由决策作为 \`RoutingInfo\` 字段返回在 ChatResponse 中，前端 ModelRoutingCard 展示。更精细的成本-质量帕累托优化和 CPU 指标仪表盘为远期方向。
 
 ### 五层决策框架
 

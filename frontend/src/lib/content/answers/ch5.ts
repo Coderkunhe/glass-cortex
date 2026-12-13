@@ -471,7 +471,7 @@ elif strategy == "summarize":
 \`TokenLedger\`（[token_ledger.py:34](/src/token_ledger.py)）通过 setter 注入到各引擎，记录了四个 \`call_point\` 的 Token 消耗：
 
 - \`"chat"\`（ChatEngine.generate 主回复）
-- \`"planner"\`（Planner 意图分类）
+- \`"planner"\`（Planner 意图（intent）分类）
 - \`"fact_extraction"\`（FactExtractor 事实抽取）
 - \`"compression_savings"\`（消息压缩节省）
 

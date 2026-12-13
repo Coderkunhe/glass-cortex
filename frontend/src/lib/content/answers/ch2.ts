@@ -2645,7 +2645,7 @@ mmr_lambda: float = 0.7  # λ=0.7: 偏相关性 (70%)，保底多样性 (30%)
 
 ### 未来方向
 
-GlassCortex 的智能召回（MMR）规划了查询意图分流 + 三层合并 + 来源指针 + 新鲜度平衡四项增强，其中三项已交付：MMR 多样性重排（\`mmr_rerank()\`，默认 λ=0.7）、来源指针（\`recall_reason\`，每条召回附带人类可读的评分拆解）、新鲜度平衡（TierClassifier 分层）。Planner 意图分类（5 类）和 PlanHistoryRetriever 已为意图感知召回路由提供基础设施——全链召回意图分流和关键词/图遍历召回路线为远期增强。`,
+GlassCortex 的智能召回（MMR）规划了查询意图分流 + 三层合并 + 来源指针 + 新鲜度平衡四项增强，其中三项已交付：MMR 多样性重排（\`mmr_rerank()\`，默认 λ=0.7）、来源指针（\`recall_reason\`，每条召回附带人类可读的评分拆解）、新鲜度平衡（TierClassifier 分层）。Planner 意图（intent）分类（5 类）和 PlanHistoryRetriever 已为意图感知召回路由提供基础设施——全链召回意图分流和关键词/图遍历召回路线为远期增强。`,
     labLinks: [{ tab: "data", label: "嵌入空间" }],
   },
   {

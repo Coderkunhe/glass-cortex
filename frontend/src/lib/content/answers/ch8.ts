@@ -527,7 +527,7 @@ GlassCortex 的能力边界在 \`src/config.py\` 中以十个布尔开关的形�
 
 | 开关 | 默认值 | 控制的能力 | 关闭后的行为 | 来源 Phase |
 |------|:-----:|-----------|-------------|:---------:|
-| \`planner_enabled\` (L89) | True | 意图分类（5 类） | \`intent.py:161\` 返回 confidence=0.0，跳过 LLM 调用 | Phase 37 |
+| \`planner_enabled\` (L89) | True | 意图（intent）分类（5 类） | \`intent.py:161\` 返回 confidence=0.0，跳过 LLM 调用 | Phase 37 |
 | \`plan_generation_enabled\` (L92) | True | 任务规划 DAG 生成 | \`plan.py:122\` 返回空 PlanResult + rationale="任务规划已禁用" | Phase 53 |
 | \`plan_storage_enabled\` (L93) | False | 任务规划持久化存储 | 不写入 plan_runs 表 | Phase 53 |
 | \`plan_history_enabled\` (L95) | False | 历史计划检索注入 | \`PlanHistoryRetriever\` 不查询历史计划 | Phase 60 |
