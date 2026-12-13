@@ -10,10 +10,10 @@ export const CH4_ANSWERS: Answer[] = [
     priority: "P0",
     confidence: { l0: 0.97, l1: 0.95, l2: 0.93, l3: 0.9 },
     overallConfidence: 0.9,
-    l0: 'Token 的计算有三种精度级别：API 返回的精确计数（最准但只能在调用后拿到）、模型原生 tokenizer 预计算（调用前可用但每个模型不同）、字符级启发式估算（最快但误差 10-20%）——工程上三层混用：预计算做预算、精确值做结算、启发式做快速模拟。',
+    l0: 'Token 的计算有三种精度级别：API 返回的精确计数（最准但只能在调用后拿到）、模型原生 tokenizer 预计算（调用前可用但每个模型不同）、字符级启发式估算（最快但误差 10-20%）——工程上三层混用：预计算做预算（budget）、精确值做结算、启发式做快速模拟。',
     l1: `你去加油站加油。油枪跳了，显示屏告诉你加了多少升、多少钱——这是**事后精确结算**。加油之前你瞟了一眼油箱表，心里估了个大概——这是**事前估算**。两个数字不会完全一样，但估算够你判断「要不要现在就加」。
 
-AI 的 [Token](https://baike.baidu.com/item/Token) 计量也是一样。你需要知道两件事：**调用前**「这段文本大概多少 Token」（做预算、判断是否会溢出）、**调用后**「这次调用实际消耗了多少 Token」（做结算、归因成本）。
+AI 的 [Token](https://baike.baidu.com/item/Token) 计量也是一样。你需要知道两件事：**调用前**「这段文本大概多少 Token」（做预算、判断是否会溢出（overflow））、**调用后**「这次调用实际消耗了多少 Token」（做结算、归因成本（cost））。
 
 ### 三层精度模型
 
@@ -76,7 +76,7 @@ total:        15 次操作, 消耗 20,390 Token (含节省 1,190)
 | 调用前（Claude） | 无公开 tokenizer → 用字符启发式估算 | ~80-90% |
 | 溢出模拟（任何模型） | 字符启发式估算 | ~80-90% |
 
-对于 GlassCortex 使用的 DeepSeek 模型，因为 DeepSeek 没有公开 tokenizer，项目采用了折中方案——API 调用后用 \`response.usage\` 做精确结算，调用前和模拟场景用 \`_estimate_tokens()\` 做启发式估算。两者的偏差通常在 15% 以内，对于「判断是否会溢出上下文窗口」这个使用场景来说够用[^precision]。
+对于 GlassCortex 使用的 DeepSeek 模型，因为 DeepSeek 没有公开 tokenizer，项目采用了折中方案——API 调用后用 \`response.usage\` 做精确结算，调用前和模拟场景用 \`_estimate_tokens()\` 做启发式估算。两者的偏差通常在 15% 以内，对于「判断是否会溢出上下文窗口（context window）」这个使用场景来说够用[^precision]。
 
 [^precision]: 假如真实 Token 数是 4000，估算误差 15% 意味着估算范围 3400-4600。如果你设置的上下文窗口是 4096，这个误差确实可能导致误判（实际 4000 < 4096，但估算成了 4500 > 4096）。实际工程中通常加一个安全余量——估算超过窗口 80% 就触发预警，而不是等到 100%。
 
@@ -170,7 +170,7 @@ Phase 29 的 Token 预算机制（四区动态配比）已将 \`_estimate_tokens
     priority: "P0",
     confidence: { l0: 0.97, l1: 0.95, l2: 0.93, l3: 0.88 },
     overallConfidence: 0.88,
-    l0: 'Token节省是一个五层金字塔——从无损的缓存复用（嵌入/事实抽取命中即省）、到低损的消息压缩（LLM摘要替代原文）、到有损的溢出策略（FIFO/相关度优先/压缩摘要三选一）、到Prompt工程（精简系统提示词）、到模型路由（简单任务用小模型）——上一层用尽才动下一层，因为越往下越伤质量。',
+    l0: 'Token节省是一个五层金字塔——从无损的缓存（cache）复用（嵌入/事实抽取命中即省）、到低损的消息压缩（LLM摘要替代原文）、到有损的溢出策略（FIFO/相关度优先/压缩摘要三选一）、到Prompt工程（精简系统提示词）、到模型路由（简单任务用小模型）——上一层用尽才动下一层，因为越往下越伤质量。',
     l1: `你去超市买东西。钱包里有张购物卡——上次充的值还没花完，先用它。冰箱里还有昨天剩的菜，热一热就能吃——不用重新做。这两样都没了，才开始精打细算：买当季的、不买进口的、去批发市场而不是便利店。
 
 AI 省 Token 的逻辑完全一样。省 Token 不是「少说话」——那样质量就崩了。省 Token 是**优先用已经付过钱的东西，实在不行再降级**。下面是五层金字塔，从最无损到最有损：
@@ -372,7 +372,7 @@ total:              16 次操作, 消耗 20,630 Token (含节省 1,190)
 
 - **Speculative Decoding（推测解码）**：用小模型快速生成候选 Token，大模型并行验证。如果小模型猜对了，大模型一次前向传播确认多个 Token——在不改变输出质量的前提下，推理速度提升 2-3 倍。但 Token 消耗不变（大模型仍然要处理所有 Token），所以它省的是时间而非 Token——但时间 = 钱（更快的响应意味着同样的 GPU 时间能服务更多请求）。
 - **Token 级别的自适应压缩**：LLMLingua 系列（微软）——用小模型对 prompt 做 Token 级别的压缩，移除「对输出影响最小的 Token」。和 GlassCortex 的 \`compress_message()\` 不同——LLMLingua 删的是 Token，不是句子。实验表明可以压缩 2-5 倍而保持 >95% 的任务性能。但只对某些任务有效（QA、摘要），对代码生成等结构化任务效果较差。
-- **动态 Prompt 预算**：不是「压到多少 Token」，而是「给定当前预算，哪些内容值得塞进去」。本质上是信息检索中的「预算感知排序」问题——每条候选内容有一个 value（对任务有多重要）和一个 cost（多少 Token），在总 cost ≤ 预算的约束下最大化总 value。这是背包问题在 Token 工程中的直接应用。
+- **动态 Prompt 预算**：不是「压到多少 Token」，而是「给定当前预算，哪些内容值得塞进去」。本质上是信息检索（retrieval）中的「预算感知排序」问题——每条候选内容有一个 value（对任务有多重要）和一个 cost（多少 Token），在总 cost ≤ 预算的约束下最大化总 value。这是背包问题在 Token 工程中的直接应用。
 
 ### 未解决的问题
 
@@ -652,7 +652,7 @@ deepseek-v4-flash 的 CPU 只有 v4-pro 的 **28%**——对于这个事实抽�
 当前项目中模型路由的情况：
 
 - \`src/config.py\` 定义了 \`available_models = ("deepseek-v4-flash", "deepseek-v4-pro")\`，但**没有路由逻辑**——所有请求统一走 deepseek-v4-flash
-- 定价配置就绪：\`llm_input_price_per_1m\` / \`llm_output_price_per_1m\`
+- 定价（pricing）配置就绪：\`llm_input_price_per_1m\` / \`llm_output_price_per_1m\`
 - \`TokenLedger.record()\` 缺少 \`model_name\` 参数——即使将来有了路由，也无法在账本中回溯「这笔 Token 是哪个模型花的」
 
 一个可行的入口点：Planner 的意图输出（chat / plan / extract / recall / copy）天然可作为复杂度信号——\`plan\` 类任务走 deepseek-v4-pro，\`extract\` 和 \`copy\` 走 deepseek-v4-flash。实现只需要一个配置映射层 + API dispatcher + TokenLedger model_name 扩展——不算大规模架构变更。

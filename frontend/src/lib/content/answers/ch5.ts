@@ -11,8 +11,8 @@ export const CH5_ANSWERS: Answer[] = [
     priority: "P3",
     confidence: { l0: 0.88, l1: 0.85, l2: 0.82, l3: 0.78 },
     overallConfidence: 0.78,
-    l0: '上下文层能感知的是**记忆召回（recall）的"量"问题**（溢出、截断、去重排除），不能感知的是**"质"问题**（召回结果语义不相关、事实错误）。具体来说：`OverflowSimResult.dropped_items`（溢出模拟）和 `RegretAnalysis`（召回遗憾分析）告诉上下文层「什么东西被扔掉了」，但不告诉它「扔掉的应该留下、留下的其实是错的」。上下文层不是一个质量审查者——它是一个空间管理员。',
-    l1: `你去一家餐厅点了一份"干锅牛蛙"。后厨的配菜员（记忆层）从冷库里翻出食材，交给炒锅师傅（上下文层）。炒锅师傅只看"东西够不够放"——如果案板太小（上下文窗口），他会把一些食材退回冷柜。但他**不会**尝一口牛肉是不是变质了，也不会检查拿来的到底是牛蛙还是田鸡。
+    l0: '上下文层能感知的是**记忆召回（recall）的"量"问题**（溢出（overflow）、截断、去重排除），不能感知的是**"质"问题**（召回结果语义不相关、事实错误）。具体来说：`OverflowSimResult.dropped_items`（溢出模拟）和 `RegretAnalysis`（召回遗憾分析）告诉上下文层「什么东西被扔掉了」，但不告诉它「扔掉的应该留下、留下的其实是错的」。上下文层不是一个质量审查者——它是一个空间管理员。',
+    l1: `你去一家餐厅点了一份"干锅牛蛙"。后厨的配菜员（记忆层）从冷库里翻出食材，交给炒锅师傅（上下文层）。炒锅师傅只看"东西够不够放"——如果案板太小（上下文窗口，即 context window），他会把一些食材退回冷柜。但他**不会**尝一口牛肉是不是变质了，也不会检查拿来的到底是牛蛙还是田鸡。
 
 这就是上下文层对召回结果的感知能力——**它是容量警察，不是质检员。**
 
@@ -193,7 +193,7 @@ except Exception as exc:
 
 **TruLens**（TruEra）走得更远：它给每条 pipeline 生成一个"反馈分数"——用另一个 LLM 来评估召回结果的 relevance。但这引入了一个新问题：**谁能保证评估 LLM 的召回是对的？** 这是一个无穷递归。
 
-**Google 的 ReAR（Re-ranker with Attributable Responsibility）** 尝试在检索阶段就做可归因的质量控制：每个召回项不仅要打分，还要给出"这个结果为什么相关"的可解释归因链。这至少让上下文层可以检查归因的合理性——不是盲信分数。
+**Google 的 ReAR（Re-ranker with Attributable Responsibility）** 尝试在检索（retrieval）阶段就做可归因的质量控制：每个召回项不仅要打分，还要给出"这个结果为什么相关"的可解释归因链。这至少让上下文层可以检查归因的合理性——不是盲信分数。
 
 ### GlassCortex 的缺口与路径
 
@@ -426,7 +426,7 @@ class HierarchicalRecallStrategy:
     priority: "P3",
     confidence: { l0: 0.90, l1: 0.88, l2: 0.85, l3: 0.80 },
     overallConfidence: 0.80,
-    l0: 'GlassCortex 没有集中的 Token 预算分配器。预算是一行配置 \`Settings.context_window_size = 4096\`（[config.py:188](/src/config.py)），四层（system/recalled/history/tools）在同一个窗口里**隐式竞争**，溢出处理作为唯一的"公平机制"。\`TokenLedger\` 按 \`call_point\`（chat/planner/fact_extraction）独立记账但**不参与决策**。结论：Token 预算目前是**"先到先得 + 溢出清理"的被动模型**，不是集中分配模型。缺少的是一个真正读过各层需求后做预算分配的仲裁层。',
+    l0: 'GlassCortex 没有集中的 Token 预算（budget）分配器。预算是一行配置 \`Settings.context_window_size = 4096\`（[config.py:188](/src/config.py)），四层（system/recalled/history/tools）在同一个窗口里**隐式竞争**，溢出处理作为唯一的"公平机制"。\`TokenLedger\` 按 \`call_point\`（chat/planner/fact_extraction）独立记账但**不参与决策**。结论：Token 预算目前是**"先到先得 + 溢出清理"的被动模型**，不是集中分配模型。缺少的是一个真正读过各层需求后做预算分配的仲裁层。',
     l1: `去吧台点了一杯酒。调酒师（预算分配者）问你想喝什么——你说"随便"。调酒师看着吧台上的四个酒瓶（四层），从第一个瓶倒了八成满（system），又拿第二个瓶倒了五成（recalled），发现杯子快满了，第三个和第四个瓶子各只倒了一点点（history/tools）。
 
 这个"随便"就是 GlassCortex 的默认配置——\`Settings.context_window_size = 4096\`。系统没有问各层"你需要多少"就开工了。谁来倒？谁来分？答案是**没人主动分**——靠的是溢出后的后处理。
@@ -551,7 +551,7 @@ class BudgetAllocator:
 }
 \`\`\`
 
-注意 \`summary()\` 统计的是**LLM 调用的 Token**，不是**上下文窗口各区的 Token**。这是两个不同的维度：前者是成本（花出去的钱），后者是容量（装多少东西）。当前架构把这两个概念混在一起——\`TokenLedger\` 管成本，\`ContextPartitions\` 管容量，两者没有交叉验证。
+注意 \`summary()\` 统计的是**LLM 调用的 Token**，不是**上下文窗口各区的 Token**。这是两个不同的维度：前者是成本（cost，花出去的钱），后者是容量（装多少东西）。当前架构把这两个概念混在一起——\`TokenLedger\` 管成本，\`ContextPartitions\` 管容量，两者没有交叉验证。
 
 ### 真正的约束在哪
 

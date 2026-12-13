@@ -4,7 +4,7 @@
 > **标准叫法原则**：中文为主 + 首次英文括号（用户 2026-12-13 sign-off）。
 > **英文括号规则**（2026-12-13 用户确认）：每个章节内该术语**首次出现**时标注英文原文「固化（consolidation）」，同章后续只用中文。
 > **计数口径**：下表「变体分布」为 `grep` 匹配**行数**（含派生词，如 `token` 匹配 `tokens`/`token_ledger`），是分布指标而非精确词频。精确替换须在统一批逐处判断上下文。
-> **最后更新**：2026-12-13（Phase 66 Batch 169）
+> **最后更新**：2026-12-13（Phase 66 Batch 170）
 
 ---
 
@@ -97,7 +97,9 @@
 
 ### 🟠 中英混用
 
-**6. 检索** — 标准：检索（retrieval）。基本中文为主，`retriev*` 仅 ch1(2)/ch4(1)/ch5(7)/ch7(1) 零星。统一为「检索（retrieval）」。
+**6. 检索** — 标准：检索（retrieval）✅ B170 已统一
+
+→ B170 已统一（正文 0 处替换 + 首注 8 章）：正文英文 `retrieval`/`retriev*` 仅代码符号（`DocumentRetriever`/`PlanHistoryRetriever`/`RecallEngine.recall()`/Stripe `retrieve()` 方法等），保留原样；首次英文括号「检索（retrieval）」技术义 8 章（ch1 信息检索 · ch2 检索阶段语义聚合 · ch3 知识库检索 · ch4 预算感知排序 · ch5 检索阶段 · ch6 系统检索 · ch7 FAISS 向量检索 · ch8 LLM 或检索）。技术专名保留（`Maximal Marginal Relevance (MMR)`/`Retrieval-Interleaving`/`Budget-Constrained Retrieval`/`ReAR`）。与「召回（recall）」区分见 §三。
 
 **7. 嵌入** — 标准：嵌入（embedding）✅ B166 已统一
 
@@ -147,17 +149,27 @@
 
 → B164 已统一（正文 0 处 + 首注 6 处）：正文已全用中文「衰减」，无英文 `decay` 正文需译（3 处独立 decay 均为代码符号：字符串字面量 `"decay"`/枚举值 `decay`/已标注特征名 `Protect Decay`）。首次英文括号「衰减（decay）」技术义 6 章（ch1 时间衰减 · ch2 强化/衰减 · ch5 衰减率 · ch6 衰减计算 · ch7 衰减曲线 · ch8 遗忘衰减）。代码符号保留（`decay_all`/`decay_lambda`/`DECAY`/`DecayEngine`/`decayLambda`/`DecayDistributionPanel`/`DecayDelta` 等）。口语义「衰减」（ch1 信息衰减/ch4 注意力衰减）不落首注——ch1 兼有记忆遗忘「时间衰减」（技术义，已落首注）与上下文窗口「信息衰减」（口语义）。
 
-**16. 溢出** — 标准：溢出（overflow）。ch1 64/29、ch4 31/16、ch5 18/17 中英混用。统一为「溢出（overflow）」。
+**16. 溢出** — 标准：溢出（overflow）✅ B170 已统一
 
-**17. 缓存** — 标准：缓存（cache）。ch4 61/42、ch2 20/9 中英混用。统一为「缓存（cache）」。
+→ B170 已统一（正文 0 处替换 + 首注 6 章）：正文英文 `overflow` 仅代码符号（`simulate_overflow()`/`overflow_occurred`/`overflow_triggered`/`OverflowSimResult`/mermaid `OVERFLOW` 节点/`context_overflow_strategy` 等），保留原样；首次英文括号「溢出（overflow）」技术义 6 章（ch1 溢出处理 · ch2 上下文溢出策略 · ch3 输出溢出 · ch4 是否会溢出 · ch5 溢出截断 · ch7 上下文溢出）。ch6/ch8 无 prose「溢出」（仅表格/元数据字段），不落首注。
+
+**17. 缓存** — 标准：缓存（cache）✅ B170 已统一
+
+→ B170 已统一（正文 0 处替换 + 首注 6 章）：正文英文 `cache` 仅代码符号（`FactCache`/`EmbeddingCache`/`cache.py`/`record_cache_hit()`/`cache_hit_ratio`/`vec_cache`/mermaid `CACHE` 节点等），保留原样；首次英文括号「缓存（cache）」技术义 6 章（ch1 缓存系统提示词 · ch2 缓存返回 · ch3 缓存为计划模板 · ch4 缓存复用 · ch7 缓存命中率 · ch8 缓存引擎）。技术专名保留（`KV cache`/`Key-Value Cache`/`Memcached`/`Prompt Caching`/`Context Caching`）。ch5 无 GlassCortex「缓存」prose（全为 Prompt Caching 专名）、ch6 无「缓存」，不落首注。
 
 ### 🟢 基本一致
 
-**18. 上下文窗口** — 标准：上下文窗口（context window）。中文为主（ch1 46），英文仅 ch1(2)/ch5(6) 零星。收尾即可。
+**18. 上下文窗口** — 标准：上下文窗口（context window）✅ B170 已统一
 
-**19. 预算** — 标准：预算（budget）。中文为主，`budget` 仅 ch1(7)/ch4(3) 零星。收尾即可。
+→ B170 已统一（正文 0 处替换 + 首注 4 章）：正文英文 `context window` 仅代码符号（`context_window_size`/`ContextWindowPanel`），保留原样；ch1:16 已预置「上下文窗口（Context Window）」首注。首次英文括号「上下文窗口（context window）」技术义 4 章（ch2 塞进上下文窗口 · ch3 挤出上下文窗口 · ch4 溢出上下文窗口 · ch5 案板=上下文窗口）。ch6/ch7/ch8 无 prose「上下文窗口」（仅表格/元数据字段），不落首注。
 
-**20. 成本 / 定价** — 标准：成本（cost）/ 定价（pricing），语义区分见 §三。当前以「成本」为主（ch4 74），「定价」仅 ch4(5)/ch7(1)/ch8(1)。
+**19. 预算** — 标准：预算（budget）✅ B170 已统一
+
+→ B170 已统一（正文 1 处替换 + 首注 6 章）：正文英文 `budget` 仅 ch3:2445「Token budget」→「Token 预算」1 处；其余代码符号（`output_budget`/`budget_remaining`/`BudgetAllocator`/`context_budget_*`/`latency_budget_ms`/mermaid `BUDGET` 节点）保留原样。首次英文括号「预算（budget）」技术义 6 章（ch1 动态窗口预算 · ch2 延迟预算 · ch3 Token 预算 · ch4 做预算 · ch5 Token 预算分配器 · ch7 上下文预算降级）。技术专名保留（`Budget-Constrained Retrieval`）。ch6/ch8 无 prose「预算」（仅元数据字段），不落首注。
+
+**20. 成本 / 定价** — 标准：成本（cost）/ 定价（pricing）✅ B170 已统一
+
+→ B170 已统一（正文 0 处替换 + 首注 8+3 章）：正文英文 `cost`/`pricing` 仅代码符号（`TokenCostBadge`/`total_cost`/`CostWaterfallPanel`/`costInCents`/JSON 键 `"pricing"`/mermaid `COST` 节点），保留原样。首次英文括号「成本（cost）」技术义 8 章（全）、「定价（pricing）」3 章（ch4 定价配置 · ch7 定价配置化 · ch8 DeepSeek 定价）。语义区分（成本=实际花费 cost vs 定价=单位价格表 pricing）见 §三。
 
 ---
 

@@ -1,6 +1,6 @@
 # 交接断点板（Handoff Board）
 
-> 最后更新: 2026-12-13 (Phase 66 Batch 169 相似度统一已闭环 · B170 溢出待做)
+> 最后更新: 2026-12-13 (Phase 66 Batch 170 Q2-1 收尾已闭环 · 20 术语全部统一)
 > **规则**：每批 commit 前更新本文件「当前断点」段。新会话首条读本文件即知断点，**无需再记接头暗号**。
 > 快速查看：`make handoff` 打印当前断点段。`make check-docs` 基线会自动浮出 `🔖 当前断点` 行（SessionStart hook 每次重启都跑 → 重启即见，无需记暗号），并在断点板落后于需求日志时告警。
 
@@ -8,18 +8,15 @@
 
 ## 🔖 当前断点（下一步直接做这个）
 
-**Phase 66 Batch 169 — 相似度统一已闭环 ✅** — 7 内容文件：正文英文 `similarity` →「相似度」2 处（ch2:1904 评分排序公式 + ch8:13 召回 score），首次括号「相似度（similarity）」技术义 7 章（ch1 相似度比较/ch2 相似度搜索/ch3 历史经验相似度/ch4 缓存命中相似度/ch5 阈值过滤相似度/ch7 余弦相似度/ch8 召回 score）。30 处代码符号保留（变量/函数/JSON 键/类型/mermaid/FAISS 专名）。ch6 无「相似度」不落首注。ch2:3297 预置公式对照保留。tsc 0 · eslint 0 · vitest 1865。
+**Phase 66 Batch 170 — Q2-1 收尾已闭环 ✅** — 8 内容文件：6 术语（溢出/缓存/检索/预算/上下文窗口/成本+定价）统一，正文英文 1 处（ch3:2445 Token budget→Token 预算）+ 首注 40 处（溢出 5/缓存 6/检索 8/预算 6/上下文窗口 4/成本 8/定价 3 章）。代码符号/技术专名保留。对抗审查 0 🔴 / 4 🟠（全修复）/ 6 🟡。tsc 0 · eslint 0 · vitest 1865。L5 拉通（B169+B170）完成。
 
-**下一步（Phase 66 Batch 170 — 溢出 overflow 统一 · Q2-1 🟠 第二梯队第十项）**：
-1. **补中文叫法「溢出（overflow）」**：terminology.md 对应条目标记，正文英文 `overflow` →「溢出」，首次括号「溢出（overflow）」。代码符号保留。
-2. **开工前**：精确全量映射（纪律 21），逐词排除代码符号。
-3. **验证**：vitest + make check-docs。
-4. **L5 门禁**：B169 累积 1/2，B170 提交前触发下一次 L5 拉通（B169+B170）。
+**Q2-1 术语一致性审计 ✅ 全部闭环** — 20 核心概念统一完成（🔴 5 + 🟠 12 + 🟢 3），B156→B170 共 15 批。
 
-- **Q2-1 🟠 第二梯队排批（用户 2026-12-13 sign-off）**：B161 情节 → B162 事实 → B163 意图 → B164 衰减 → B165 遗忘 → B166 嵌入 → B167 向量 → B168 反思 → B169 相似度 → B170 溢出 → B171 缓存 → B172 检索+🟢收尾（上下文窗口/预算/成本定价）。每 2 批 L5 拉通。
+**下一步**：Q2-2 内容准确性 / Q2-3 前端架构 / Q4 DevOps / C9 i18n 待用户 sign-off 排批（见 `docs/master-backlog.md` 远期拆解）。
 
 ## 📌 上一步完成
 
+- **Phase 66 Batch 170** — Q2-1 收尾（六术语统一）。8 内容文件：正文英文 1 处 + 首注 40 处（溢出 5/缓存 6/检索 8/预算 6/上下文窗口 4/成本 8/定价 3 章）。代码符号/技术专名保留。含 L5 拉通（B169+B170）+ 对抗审查 0 🔴。
 - **Phase 66 Batch 169** — 相似度统一（Q2-1 🟠 第九项）。7 内容文件：正文英文 similarity →「相似度」2 处 + 首注 7 章（ch1/ch2/ch3/ch4/ch5/ch7/ch8）。30 处代码符号保留。tsc 0 · eslint 0 · vitest 1865。
 - **Phase 66 Batch 168** — 反思统一（Q2-1 🟠 第八项）。3 内容文件：正文英文 reflection/reflect →「反思」0 处（代码符号保留），首次括号「反思（reflection）」3 章（ch1/ch3/ch8）。tsc 0 · eslint 0 · vitest 1865。含 L5 拉通（B167+B168）。
 - **Phase 66 Batch 167** — 向量统一（Q2-1 🟠 第七项）。6 内容文件：正文英文 vector →「向量」0 处（4 处代码符号保留），首次括号「向量（vector）」6 章（ch1/ch2/ch3/ch4/ch5/ch7）。tsc 0 · eslint 0 · vitest 1865。
@@ -70,7 +67,7 @@
 ## ⚠️ 下批前必做
 
 - **I-159 已修复** ✅：损坏 `documents.usearch` → `get_document_index` magic 校验 + 删除重建。E2E 跑通验证方式：`DOCUMENTS__ENABLED=1 DOCUMENTS__RAG_GROUNDING_ENABLED=1` 起后端 → `make check-grounding`。
-- **L5 拉通**：B167+B168 拉通完成，checkpoint 已复位。**B169 累积 1/2，B170 提交前触发下一次拉通**。
+- **L5 拉通**：B169+B170 拉通完成，checkpoint 已复位。Q2-1 20 术语全部统一，下一阶段（Q2-2 内容准确性 / Q2-3 前端架构 / Q4 DevOps / C9 i18n）待用户 sign-off 排批。
 - **前端提交先起后端**：`check-theme`/`check-coordination`（Playwright）只自启 Next dev(:3000)，**不启后端**。先 `PYTHONPATH=. HF_HUB_OFFLINE=1 ./venv/bin/uvicorn api.main:app --port 8000` 等 `/health` 200，否则 `ERR_CONNECTION_REFUSED` 判 FAIL。
 
 ## 🗺️ 剩余远期（4 项）
