@@ -1,6 +1,6 @@
 # 交接断点板（Handoff Board）
 
-> 最后更新: 2026-12-13 (Phase 1000 Batch 170 · L5 拉通 + call_point 残留修复)
+> 最后更新: 2026-12-13 (Phase 66 Batch 156 · 记忆固化统一)
 > **规则**：每批 commit 前更新本文件「当前断点」段。新会话首条读本文件即知断点，**无需再记接头暗号**。
 > 快速查看：`make handoff` 打印当前断点段。`make check-docs` 基线会自动浮出 `🔖 当前断点` 行（SessionStart hook 每次重启都跑 → 重启即见，无需记暗号），并在断点板落后于需求日志时告警。
 
@@ -8,18 +8,19 @@
 
 ## 🔖 当前断点（下一步直接做这个）
 
-**Phase 1000 Batch 170 已闭环 ✅（L5 拉通 + call_point 残留修复）** — L5 拉通（content 类型，B166 累积 1 批）发现 B166 call_point 修正不彻底：4 处 `TokenLedger.call_point` 残留 `"intent"`（应 `planner`）+ 1 处 `ApiTrace.caller` 注释混淆（真实值 `chat`/`compression`）。已全部修复，checkpoint 复位归 0。
+**Phase 66 Batch 156 已闭环 ✅（记忆固化统一 · Q2-1 🔴 首项）** — ch2.ts 30 处术语替换统一「固化」：错别字「固话」18 处（B155 基线表遗漏的第四变体，q2.7 整节系统性错写）+「巩固」11 处 + 正文英文 consolidation 1 处。代码符号保留，首次英文括号保留 ch2 q2.7 l1。
 
-**下一步（Phase 66 Batch 156 — 记忆固化统一 · 🔴 示范批）**：
-1. **统一「记忆固化」**：固化/巩固/consolidation → 固化（每章首次「固化（consolidation）」）。涉及 ch1/ch2/ch3/ch8 约 87 处，逐处判断「巩固」是否有别义。
+**下一步（Phase 66 Batch 157 — 三元组统一 · 🔴 第二项）**：
+1. **统一「三元组」**：triple → 三元组（每章首次「三元组（triple）」）。ch2 中英混用（92 中文 + 52 英文 triple）。
 2. **验证**：content-integrity + vitest（内容文件非纯文档）+ make check-docs。
-3. **后续**：B157 三元组 · B158 召回 · B159 Token 大小写 · B160 计划规划（最复杂，区分 plan/planning）。
+3. **后续**：B158 召回 · B159 Token 大小写 · B160 计划规划（最复杂，区分 plan/planning）。
 
-- **L5 拉通**：已复位（B170，累积 **0/2**）。B156 提交内容文件（feat 类型）后累积 1/2，不触发 gate。
+- **L5 拉通**：B156 累积 **1/2**（feat 内容批计入）。B157 提交后累积 2/2 → **B157 提交前必须先 L5 拉通**。
 - **Q2 剩余**：Q2-2 答案↔`src/` 实现对照 · Q2-3 外部事实校验。
 
 ## 📌 上一步完成
 
+- **Phase 66 Batch 156** — 记忆固化统一（Q2-1 🔴 首项）。ch2.ts 30 处替换：错别字「固话」18 处 +「巩固」11 处 + 正文 consolidation 1 处 →「固化」。代码符号保留。
 - **Phase 1000 Batch 170** — L5 拉通（B166 累积）+ call_point 残留修复。发现 B166 call_point 修正不彻底：4 处 `TokenLedger.call_point` `"intent"`→`"planner"` + 1 处 `ApiTrace.caller` 注释混淆（真实 `chat`/`compression`）。当场修复 + checkpoint 复位。
 - **Phase 1000 Batch 169** — 治理：L5 表述消歧。CLAUDE.md 五层自检分级矩阵点明「L5 频率特殊 = 每 2 批拉通」，消除与 L1-L4「每批」并列的看走眼。纯文档。
 - **Phase 66 Batch 155** — Q2-1 术语一致性基线。建 `docs/terminology.md` 术语基线表（20 核心概念）+ 4 决策 sign-off（子编号/Phase 归属/术语原则/括号规则）。
