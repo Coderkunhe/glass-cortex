@@ -621,7 +621,7 @@ graph TD
 | 对话生成 | \`chat/engine.py\` | Token 计量 | \`token_ledger.py\` |
 | 流式响应 | \`api/routers/chat.py\` | 嵌入向量化 | \`embed.py\` |
 | 记忆 CRUD | \`api/routers/memory.py\` | 缓存（embedding+事实） | \`bootstrap.py\` / \`cache.py\` |
-| 上下文分区查询 | \`api/routers/context.py\` | 遗忘衰减 | \`memory/forget.py\` |
+| 上下文分区查询 | \`api/routers/context.py\` | 遗忘衰减（decay） | \`memory/forget.py\` |
 | 反思引擎 | \`planner/reflection.py\` | 重规划检测 | \`planner/replan.py\` |
 
 14 项能力中，4 项有显式开关（自知），10 项隐式常驻（能做但"不自知"）——后 10 项默默工作，默默失败，默默不存在。

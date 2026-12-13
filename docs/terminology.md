@@ -133,7 +133,9 @@
 
 **14. 相似度** — 标准：相似度（similarity）。ch2 52/12、ch1 21/6 中英混用。统一为「相似度（similarity）」。
 
-**15. 衰减** — 标准：衰减（decay）。ch2 146/43、ch6 70/14 中英混用。统一为「衰减（decay）」。
+**15. 衰减** — 标准：衰减（decay）✅ B164 已统一
+
+→ B164 已统一（正文 0 处 + 首注 6 处）：正文已全用中文「衰减」，无英文 `decay` 正文需译（3 处独立 decay 均为代码符号：字符串字面量 `"decay"`/枚举值 `decay`/已标注特征名 `Protect Decay`）。首次英文括号「衰减（decay）」技术义 6 章（ch1 时间衰减 · ch2 强化/衰减 · ch5 衰减率 · ch6 衰减计算 · ch7 衰减曲线 · ch8 遗忘衰减）。代码符号保留（`decay_all`/`decay_lambda`/`DECAY`/`DecayEngine`/`decayLambda`/`DecayDistributionPanel`/`DecayDelta` 等）。口语义「衰减」（ch1 信息衰减/ch4 注意力衰减）不落首注——ch1 兼有记忆遗忘「时间衰减」（技术义，已落首注）与上下文窗口「信息衰减」（口语义）。
 
 **16. 溢出** — 标准：溢出（overflow）。ch1 64/29、ch4 31/16、ch5 18/17 中英混用。统一为「溢出（overflow）」。
 

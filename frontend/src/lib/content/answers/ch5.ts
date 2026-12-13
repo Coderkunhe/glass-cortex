@@ -247,7 +247,7 @@ def add_episode(
 ) -> int:
 \`\`\`
 
-没有 \`parent_id\`、没有 \`session_id\`、没有 \`task_id\`。情节记录自己的内容（\`content\`）、重要性（\`importance\`）、衰减率（\`lambda\`），但**不记录自己属于哪个上下文**。调用方 \`ChatEngine._store_episode()\`（[engine.py](/src/chat/engine.py)）在每次用户交互后调用它——新情节追加到列表末尾，没有任何层级关系。
+没有 \`parent_id\`、没有 \`session_id\`、没有 \`task_id\`。情节记录自己的内容（\`content\`）、重要性（\`importance\`）、衰减（decay）率（\`lambda\`），但**不记录自己属于哪个上下文**。调用方 \`ChatEngine._store_episode()\`（[engine.py](/src/chat/engine.py)）在每次用户交互后调用它——新情节追加到列表末尾，没有任何层级关系。
 
 ### Planner 产生子任务，但记忆不跟随
 
