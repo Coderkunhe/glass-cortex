@@ -368,7 +368,7 @@ def query_knowledge_boundary(self, question: str) -> KnowledgeBoundary:
 - 有什么遗漏或冗余？
 - 有什么可以改进的？
 
-Phase 61 扩展了反思能力——\`post_mortem()\` 对比实际 vs 计划偏差并合成 LLM 改进建议，\`distill_plan_template()\` 从成功计划蒸馏最佳实践模板，\`extract_meta_knowledge()\` 将跨会话的通用规律写入 \`reflection_insights\` 表。输出包含 \`ReflectionResult\`（plan_quality_score + improvement_suggestions）和 \`PostMortemResult\`（deviations + recommendations）。
+Phase 61 扩展了反思（reflection）能力——\`post_mortem()\` 对比实际 vs 计划偏差并合成 LLM 改进建议，\`distill_plan_template()\` 从成功计划蒸馏最佳实践模板，\`extract_meta_knowledge()\` 将跨会话的通用规律写入 \`reflection_insights\` 表。输出包含 \`ReflectionResult\`（plan_quality_score + improvement_suggestions）和 \`PostMortemResult\`（deviations + recommendations）。
 
 反思已从纯展示升级为知识闭环——reflection_insights 表持久化元知识，供后续计划生成参考。
 

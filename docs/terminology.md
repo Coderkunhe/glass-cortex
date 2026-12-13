@@ -4,7 +4,7 @@
 > **标准叫法原则**：中文为主 + 首次英文括号（用户 2026-12-13 sign-off）。
 > **英文括号规则**（2026-12-13 用户确认）：每个章节内该术语**首次出现**时标注英文原文「固化（consolidation）」，同章后续只用中文。
 > **计数口径**：下表「变体分布」为 `grep` 匹配**行数**（含派生词，如 `token` 匹配 `tokens`/`token_ledger`），是分布指标而非精确词频。精确替换须在统一批逐处判断上下文。
-> **最后更新**：2026-12-13（Phase 66 Batch 167）
+> **最后更新**：2026-12-13（Phase 66 Batch 168）
 
 ---
 
@@ -135,7 +135,9 @@
 
 → B163 已统一（正文 4 处 + 首注 8 处）：正文英文 `intent` →「意图」（ch3 4 处）。首次英文括号「意图（intent）」每章一次（8 章）。代码符号保留（`intent.py`/`classify_intent()`/`_parse_intent()`/`_classify_via_api()`/`IntentResult`/`INTENT_CATEGORIES`/`IntentClassifier`/`intent_result`/`intent_category`/`intent_task`/`original_intent`/`revised_intent`/`fallback_intent`/`record_intent_classification`/字符串 `"intent"`/`ChatResponse.intent`/mermaid `INTENT` 节点 ID 等）。技术专名保留（`Intent Drift`/`Multi-Intent`/`Dual Intent and Entity Transformer`/`Intent Classification`/`intent reversal`）。口语义「意图」（查询意图/用户意图/设计意图/矛盾的意图）不落首注。
 
-**13. 反思** — 标准：反思（reflection）。ch3 25/6、ch8 21/14 中英混用。统一为「反思（reflection）」。
+**13. 反思** — 标准：反思（reflection）✅ B168 已统一
+
+→ B168 已统一（正文 0 处替换 + 首注 3 章）：正文英文 `reflection`/`reflect` 仅代码符号（`reflection.py`/`ReflectionEngine`/`reflect()`/`ReflectionResult`/`reflection_insights`/`REFLECT` mermaid/`_REFLECTION_MAX_TOKENS` 等），保留原样；首次英文括号「反思（reflection）」技术义 3 章（ch1 执行后的反思 · ch3 执行后反思 · ch8 反思能力）。ch8:437 表格「事后反思（Reflection）」大写为模块专名（同表「（Replan）/（Conflict）」），保留。其余章（ch2/ch4/ch5/ch6/ch7）无「反思」不落首注。
 
 **14. 相似度** — 标准：相似度（similarity）。ch2 52/12、ch1 21/6 中英混用。统一为「相似度（similarity）」。
 

@@ -1,6 +1,6 @@
 # 交接断点板（Handoff Board）
 
-> 最后更新: 2026-12-13 (Phase 66 Batch 167 向量统一已闭环 · B168 反思待做)
+> 最后更新: 2026-12-13 (Phase 66 Batch 168 反思统一已闭环 · B169 相似度待做)
 > **规则**：每批 commit 前更新本文件「当前断点」段。新会话首条读本文件即知断点，**无需再记接头暗号**。
 > 快速查看：`make handoff` 打印当前断点段。`make check-docs` 基线会自动浮出 `🔖 当前断点` 行（SessionStart hook 每次重启都跑 → 重启即见，无需记暗号），并在断点板落后于需求日志时告警。
 
@@ -8,18 +8,19 @@
 
 ## 🔖 当前断点（下一步直接做这个）
 
-**Phase 66 Batch 167 — 向量统一已闭环 ✅** — 6 内容文件：正文英文 `vector` →「向量」0 处（4 处独立 `vector` 均为代码符号 `kept_vectors`/`kept_vec`/`.vector`，保留），首次括号「向量（vector）」技术义 6 章（ch1 FAISS 向量索引/ch2 稠密向量定义/ch3 向量检索/ch4 算出向量/ch5 向量空间/ch7 FAISS 向量检索）。ch6 无向量 · ch8 仅 mermaid 节点/派生词，不落首注。tsc 0 · eslint 0 · vitest 1865。L5 累积 1/2（B167）。
+**Phase 66 Batch 168 — 反思统一已闭环 ✅** — 3 内容文件：正文英文 `reflection`/`reflect` →「反思」0 处（英文 reflect* 均为代码符号 `reflection.py`/`ReflectionEngine`/`reflect()`/`reflection_insights`/`REFLECT` mermaid 等，保留），首次括号「反思（reflection）」技术义 3 章（ch1 执行后的反思/ch3 执行后反思/ch8 反思能力）。ch8:437 表格「（Reflection）」大写模块专名保留。其余章无反思不落首注。tsc 0 · eslint 0 · vitest 1865。L5 拉通（B167+B168）完成。
 
-**下一步（Phase 66 Batch 168 — 反思 reflection 统一 · Q2-1 🟠 第二梯队第八项）**：
-1. **补中文叫法「反思（reflection）」**：terminology.md 对应条目标记，正文英文 `reflection` →「反思」，首次括号「反思（reflection）」。代码符号保留。
+**下一步（Phase 66 Batch 169 — 相似度 similarity 统一 · Q2-1 🟠 第二梯队第九项）**：
+1. **补中文叫法「相似度（similarity）」**：terminology.md 对应条目标记，正文英文 `similarity` →「相似度」，首次括号「相似度（similarity）」。代码符号保留。
 2. **开工前**：精确全量映射（纪律 21），逐词排除代码符号。
 3. **验证**：vitest + make check-docs。
-4. **L5 门禁**：B167 累积 1/2，B168 提交前触发下一次 L5 拉通（2 批累积）。
+4. **L5 门禁**：B167+B168 已拉通复位，B169 累积 1/2，B170 提交前触发下一次拉通。
 
 - **Q2-1 🟠 第二梯队排批（用户 2026-12-13 sign-off）**：B161 情节 → B162 事实 → B163 意图 → B164 衰减 → B165 遗忘 → B166 嵌入 → B167 向量 → B168 反思 → B169 相似度 → B170 溢出 → B171 缓存 → B172 检索+🟢收尾（上下文窗口/预算/成本定价）。每 2 批 L5 拉通。
 
 ## 📌 上一步完成
 
+- **Phase 66 Batch 168** — 反思统一（Q2-1 🟠 第八项）。3 内容文件：正文英文 reflection/reflect →「反思」0 处（代码符号保留），首次括号「反思（reflection）」3 章（ch1/ch3/ch8）。tsc 0 · eslint 0 · vitest 1865。含 L5 拉通（B167+B168）。
 - **Phase 66 Batch 167** — 向量统一（Q2-1 🟠 第七项）。6 内容文件：正文英文 vector →「向量」0 处（4 处代码符号保留），首次括号「向量（vector）」6 章（ch1/ch2/ch3/ch4/ch5/ch7）。tsc 0 · eslint 0 · vitest 1865。
 - **Phase 66 Batch 166** — 嵌入统一（Q2-1 🟠 第六项）。6 内容文件 62 处正文英文 embedding/Embedding →「嵌入」（ch1 16/ch2 30/ch3 1/ch4 6/ch5 6/ch8 3）+ 6 首注；RoPE →「旋转位置编码（RoPE）」。首次括号「嵌入（embedding）」。含 L5 拉通（B165+B166）。
 - **Phase 66 Batch 165** — 遗忘统一（Q2-1 🟠 第五项）。6 内容文件 0 处正文 + 6 首注（正文已全中文）。首次括号「遗忘（forgetting）」。代码符号保留。
@@ -68,7 +69,7 @@
 ## ⚠️ 下批前必做
 
 - **I-159 已修复** ✅：损坏 `documents.usearch` → `get_document_index` magic 校验 + 删除重建。E2E 跑通验证方式：`DOCUMENTS__ENABLED=1 DOCUMENTS__RAG_GROUNDING_ENABLED=1` 起后端 → `make check-grounding`。
-- **L5 拉通**：B166 后 checkpoint 已复位，B167 累积 1/2。**B168 提交前触发下一次拉通**。
+- **L5 拉通**：B167+B168 拉通完成，checkpoint 已复位。**B169 累积 1/2，B170 提交前触发下一次拉通**。
 - **前端提交先起后端**：`check-theme`/`check-coordination`（Playwright）只自启 Next dev(:3000)，**不启后端**。先 `PYTHONPATH=. HF_HUB_OFFLINE=1 ./venv/bin/uvicorn api.main:app --port 8000` 等 `/health` 200，否则 `ERR_CONNECTION_REFUSED` 判 FAIL。
 
 ## 🗺️ 剩余远期（4 项）
