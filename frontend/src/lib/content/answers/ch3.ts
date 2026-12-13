@@ -165,7 +165,7 @@ class IntentResult:
 
 任务规划支柱的两个升级已交付：
 
-- **Plan 生成/存储**（Phase 53）：PlanGenerator 将意图自动分解为子任务 DAG，PlanStore 通过 \`plan_runs\` + \`plan_subtasks\` 表持久化。
+- **计划（plan）生成/存储**（Phase 53）：PlanGenerator 将意图自动分解为子任务 DAG，PlanStore 通过 \`plan_runs\` + \`plan_subtasks\` 表持久化。
 - **记忆引导规划**（Phase 60）：PlanHistoryRetriever 检索相似历史计划，将其成功/失败模式注入 PlanGenerator 的 \`plan_history\` 参数。
 
 > 置信度：0.90`,
@@ -1123,11 +1123,11 @@ def _parse_plan(raw: str) -> tuple[PlanResult, str | None]:
 
 ### 未解决的问题
 
-1. **plan verification（计划验证）**：当前 PlanGenerator 输出计划后没有任何验证——不检查子任务之间的逻辑一致性、不检查依赖是否形成环、不检查"这个计划执行下来能不能达成用户意图"。理想方案是加一个 PlanVerifier（LLM 自检或规则引擎），但"验证一个计划的质量"本身可能比"生成一个计划"更难——你需要一个比规划器更强的评估器。
+1. **计划验证（plan verification）**：当前 PlanGenerator 输出计划后没有任何验证——不检查子任务之间的逻辑一致性、不检查依赖是否形成环、不检查"这个计划执行下来能不能达成用户意图"。理想方案是加一个 PlanVerifier（LLM 自检或规则引擎），但"验证一个计划的质量"本身可能比"生成一个计划"更难——你需要一个比规划器更强的评估器。
 
 2. **iterative refinement（迭代精化）**：当前是 single-shot——一次 LLM 调用出结果。更好的方案是 iterative：生成初版计划→LLM 自查缺陷→修正→再查→输出。但每多一轮迭代就多一轮 Token 成本 + 延迟。如何找到"够好"而非"完美"的停止条件？
 
-3. **planning with tool uncertainty（工具不确定下的规划）**：当前 PlanGenerator 假设所有工具都可用。但实际上某些工具可能离线、API 可能限流、数据源可能暂时不可访问。如何在规划时建模工具可用性的不确定性？"如果 X 工具不可用，用 Y 工具替代"——这在 prompt 层面需要更复杂的条件分支逻辑。
+3. **工具不确定下的规划（planning with tool uncertainty）**：当前 PlanGenerator 假设所有工具都可用。但实际上某些工具可能离线、API 可能限流、数据源可能暂时不可访问。如何在规划时建模工具可用性的不确定性？"如果 X 工具不可用，用 Y 工具替代"——这在 prompt 层面需要更复杂的条件分支逻辑。
 
 4. **用户偏好学习**：同一个"帮我写邮件"，用户 A 喜欢「简洁-3 段-直接发送」的风格，用户 B 喜欢「正式-5 段-先预览」的风格。当前 PlanGenerator 对所有人都生成相同的分解策略。长期来看，应该从用户的历史反馈（ProcessDrawer 关闭行为 = 认可计划？Sidebar 👍/👎）中学习个性化的分解偏好。
 
@@ -1135,7 +1135,7 @@ def _parse_plan(raw: str) -> tuple[PlanResult, str | None]:
 
 ### GlassCortex 已交付方向
 
-- **4.1 Plan 存储**（Phase 53 ✅）：PlanStore 已实现——\`plan_runs\` + \`plan_subtasks\` 表持久化规划历史，支持"历史计划检索"。
+- **4.1 计划存储**（Phase 53 ✅）：PlanStore 已实现——\`plan_runs\` + \`plan_subtasks\` 表持久化规划历史，支持"历史计划检索"。
 - **4.2 记忆引导规划**（Phase 60 ✅）：PlanHistoryRetriever 从记忆系统中检索历史上相似意图的执行方案，将成功/失败模式注入 PlanGenerator 的 \`plan_history\` 参数。
 - **4.3 动态重规划**（Phase 57 ✅）：ReplanDetector 检测对话中途的意图漂移，自动生成修正计划，ReplanComparePanel 前端并排展示原计划 vs 修正计划。
 
@@ -1613,7 +1613,7 @@ def _derive_dag_edges(subtasks: list[dict[str, object]]) -> list[tuple[str, str]
 
 #### 前置条件校验
 
-如果 plan 最终连接到实际执行，每个子任务需要验证前置条件——「搜索」需要搜索引擎可用，「发邮件」需要邮件服务器已配置。前置条件校验可以在计划生成后、执行前完成，避开「验证计划需要执行计划」的循环。
+如果计划最终连接到实际执行，每个子任务需要验证前置条件——「搜索」需要搜索引擎可用，「发邮件」需要邮件服务器已配置。前置条件校验可以在计划生成后、执行前完成，避开「验证计划需要执行计划」的循环。
 
 #### DAG 自洽性检查
 
@@ -2233,7 +2233,7 @@ AI 对话中的打断本质上是一样的。用户前一句还在问技术方�
 > 📌 **交叉引用**：ReplanDetector 的意图漂移检测详见 [q3.9 执行监控与动态重规划]；对话上下文窗口限制详见 [q1.2 输出溢出]。
 
 > 🟢 置信度: 0.85`,
-    l2: `### Plangen 中断后的降级路径
+    l2: `### PlanGenerator 中断后的降级路径
 
 \`PlanGenerator.generate_plan()\` 本身有两种降级状态，虽然不是"中断恢复"，但展示了系统在非正常状态下的行为：
 
@@ -2636,16 +2636,16 @@ should_plan(msg, intent, history) → {plan: bool, depth: int}
   },
   {
     id: "q3.17",
-    question: "Plan 的存储与检索：AI 生成的执行计划如何持久化？PlanStore 的 Schema 设计、查询 API 和版本管理策略是什么？",
+    question: "计划的存储与检索：AI 生成的执行计划如何持久化？PlanStore 的 Schema 设计、查询 API 和版本管理策略是什么？",
     chapter: "ch3",
     chapterTitle: "第 3 章：任务规划",
     priority: "P1",
     confidence: { l0: 0.95, l1: 0.92, l2: 0.90, l3: 0.82 },
     overallConfidence: 0.82,
-    l0: "Plan 不是生成即丢弃的一次性产物——PlanStore 将 PlanGenerator 的输出持久化到两张 SQLite 表（plan_runs + plan_subtasks），支撑跨会话历史查询、成功/失败模式学习和用户干预。API 提供列表、详情和 PATCH 逐步骤修正三条通路，feature flag 门控确保默认零影响。",
+    l0: "计划不是生成即丢弃的一次性产物——PlanStore 将 PlanGenerator 的输出持久化到两张 SQLite 表（plan_runs + plan_subtasks），支撑跨会话历史查询、成功/失败模式学习和用户干预。API 提供列表、详情和 PATCH 逐步骤修正三条通路，feature flag 门控确保默认零影响。",
     l1: `PlanGenerator 生成的任务 DAG 在 Phase 37 就已经交付，但有一个盲区：每次生成的计划用完后就被丢弃了。上一轮对话中 LLM 精心拆解的 5 步子任务、用户在第 3 步说"不要这个"的否决——这些信息在下一轮对话中完全不存在。
 
-Phase 53 的 Plan 持久化填补的就是这个缺口。核心思路很简单——把每次 Plan 生成当作一条数据库记录存下来。
+Phase 53 的计划持久化填补的就是这个缺口。核心思路很简单——把每次计划生成当作一条数据库记录存下来。
 
 ### 数据模型：两张表
 
@@ -2687,7 +2687,7 @@ CREATE TABLE plan_subtasks (
 ### Store 方法层
 
 \`\`\`python
-# src/memory/store.py:578-707 — 四个 Plan 持久化方法
+# src/memory/store.py:578-707 — 四个计划持久化方法
 def insert_plan(
     self, session_id, user_msg, intent_category, plan_result: PlanResult
 ) -> int:
@@ -2708,7 +2708,7 @@ def get_latest_plan(self, session_id=None) -> dict | None:
 ### API 端点
 
 \`\`\`python
-# api/routers/planner.py — Plan 查询端点
+# api/routers/planner.py — 计划查询端点
 GET  /planner/plans?session_id=xxx&limit=20
      → list[PlanRunOut]  # 列表不含 subtasks，字段来自 plan_runs 行
 
@@ -2749,15 +2749,15 @@ Body: {
 plan_storage_enabled: bool = False  # 默认关闭
 \`\`\`
 
-所有 Plan 持久化操作通过此 flag 门控——默认 False 意味着现有系统行为完全不变。开启后，PlanGenerator.generate() 的调用点在生成 PlanResult 之后追加 \`store.insert_plan()\` 调用。
+所有计划持久化操作通过此 flag 门控——默认 False 意味着现有系统行为完全不变。开启后，PlanGenerator.generate() 的调用点在生成 PlanResult 之后追加 \`store.insert_plan()\` 调用。
 
-> 📌 **交叉引用**：Plan 持久化是 Phase 60（记忆引导规划）的前置条件——历史 PlanRun 数据是成败模式学习的训练集。动态重规划的 StepStatus 状态机（Phase 57 B1）通过 \`update_subtask()\` 方法写回 subtasks 表的 status 字段——详见 [q3.9 执行监控与动态重规划]。
+> 📌 **交叉引用**：计划持久化是 Phase 60（记忆引导规划）的前置条件——历史 PlanRun 数据是成败模式学习的训练集。动态重规划的 StepStatus 状态机（Phase 57 B1）通过 \`update_subtask()\` 方法写回 subtasks 表的 status 字段——详见 [q3.9 执行监控与动态重规划]。
 
 > 🟢 置信度: 0.92`,
     l2: `### Schema 迁移
 
 \`\`\`python
-# src/memory/store.py:125-155 — _migrate() 中的 Plan 表创建
+# src/memory/store.py:125-155 — _migrate() 中的计划表创建
 tables = self._db.execute(
     "SELECT name FROM sqlite_master WHERE type='table'"
 ).fetchall()
@@ -2888,17 +2888,17 @@ def get_plan(plan_id: int) -> PlanDetailOut:
 > 🟢 置信度: 0.90`,
     l3: `### 当前局限
 
-1. **无 Plan 版本链**：同一会话中多次对"同一问题"的规划（如用户说"重做第三步"后重新生成计划）存储为独立 plan_run 行，没有外键关联它们。如果用户在同一次对话中修正了计划 3 次，3 条 plan_run 各自独立——无法追溯到"第 3 次规划是从第 1 次的 task_2 拒绝后衍生出来的"。这限制了 Phase 60（成败模式学习）可以从历史中学到的深度。
+1. **无计划版本链**：同一会话中多次对"同一问题"的规划（如用户说"重做第三步"后重新生成计划）存储为独立 plan_run 行，没有外键关联它们。如果用户在同一次对话中修正了计划 3 次，3 条 plan_run 各自独立——无法追溯到"第 3 次规划是从第 1 次的 task_2 拒绝后衍生出来的"。这限制了 Phase 60（成败模式学习）可以从历史中学到的深度。
 
 2. **subtasks JSON 无 Schema 校验**：PlanGenerator 输出的 subtasks 是自由格式的 dict 列表——系统不校验 subtask_id 的唯一性、depends_on 引用的有效性（虽然在 Python 层有 \`_derive_dag_edges()\` 的验证）、description 的长度限制。垃圾进垃圾出——如果 LLM 生成了格式怪异的数据，Store 层会照单全收。
 
 3. **无 TTL / 自动清理**：plan_runs 表会无限增长。一个活跃用户每天几十次对话，每次都可能触发 PlanGenerator，几个月后就有上千条 plan_run + 上万条 subtasks。目前没有自动清理策略——既没有按时间 TTL（如 90 天后删除），也没有按数量上限（如只保留最近 500 条）。
 
-4. **无 plan 执行轨迹的完整记录**：虽然 Phase 57 B1 的 StepRecord 追踪了步骤执行，但这些运行时轨迹（monitor_step 产生的 StepRecord 序列）写回 subtasks 表的只有最终的 status 字符串——中间的 RUNNING→FAILED 状态转换、失败时的 error message、重试次数——全部丢失。plan_runs 表中没有一个 \`execution_trace_json\` 字段来存储完整的执行轨迹。
+4. **无计划执行轨迹的完整记录**：虽然 Phase 57 B1 的 StepRecord 追踪了步骤执行，但这些运行时轨迹（monitor_step 产生的 StepRecord 序列）写回 subtasks 表的只有最终的 status 字符串——中间的 RUNNING→FAILED 状态转换、失败时的 error message、重试次数——全部丢失。plan_runs 表中没有一个 \`execution_trace_json\` 字段来存储完整的执行轨迹。
 
 ### 未来方向
 
-**Plan 版本链**：在 plan_runs 表中加 \`parent_plan_id INTEGER NULL\` 列。当 PartialReplanResult 生成新计划时，新 plan_run 的 parent_plan_id 指向被替换的原计划。这创建了一条可追溯的修订链——Phase 60 可以沿着这条链分析"什么样的修正路径最终成功了"。
+**计划版本链**：在 plan_runs 表中加 \`parent_plan_id INTEGER NULL\` 列。当 PartialReplanResult 生成新计划时，新 plan_run 的 parent_plan_id 指向被替换的原计划。这创建了一条可追溯的修订链——Phase 60 可以沿着这条链分析"什么样的修正路径最终成功了"。
 
 **自动清理策略**：按时间（90 天 TTL）或按会话（每个 session 保留最近 5 条 plan_run）+ plan_storage_max_per_session 配置项。清理使用 SQLite 的 \`DELETE ... WHERE ... LIMIT\` 批量删除，避免大事务阻塞。
 
@@ -2910,7 +2910,7 @@ def get_plan(plan_id: int) -> PlanDetailOut:
     crossChapterConnections: [
       { questionId: "q3.4", type: "prerequisite", relationship: "q3.4 讨论的 PlanGenerator 的输出就是 PlanStore 的输入——PlanResult 的 subtasks + dag_edges + rationale 直接映射到 plan_runs + plan_subtasks 表" },
       { questionId: "q3.11", type: "prerequisite", relationship: "q3.11 讨论的「计划用什么形式表达」（JSON/DAG/自然语言）直接决定了 PlanStore 的 Schema——dag_edges_json 和 depends_on_json 的存储格式" },
-      { questionId: "q3.9", type: "extension", relationship: "Phase 57 B1 StepRecord 的执行状态通过 update_subtask() 写回 subtasks 表——Plan 持久化是执行监控的数据基础" },
+      { questionId: "q3.9", type: "extension", relationship: "Phase 57 B1 StepRecord 的执行状态通过 update_subtask() 写回 subtasks 表——计划持久化是执行监控的数据基础" },
       { questionId: "q3.14", type: "extension", relationship: "q3.14 讨论的「用户可不可以否决第三步」在 Phase 57 B3 通过 PATCH /planner/plans/{id} 实现——最终写回 plan_subtasks 的 status 字段" },
     ],
   },

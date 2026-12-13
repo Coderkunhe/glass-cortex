@@ -632,7 +632,7 @@ graph TD
 
 **第二类：不能做但不知道自己不能做**——系统没有多模型协作（只有一个 deepseek-v4-flash）、没有置信度自动校准（q8.1）、没有递归自我审查（q8.3）。但这些"不能做"没有被显式记录为能力边界的"负数空间"。一个真正的自画像应该同时包含"我能做什么"和"我不能做什么"。
 
-**第三类：能做但条件性的**——\`plan_generation_enabled\` 依赖 \`planner_enabled\` 为 True（如果 planner 都关了，plan generation 不可能工作）。这是能力之间的依赖关系，但当前代码中没有显式的依赖图——\`plan.py:122\` 做了自己的 gate 检查，但没有检查上游的 \`planner_enabled\`。
+**第三类：能做但条件性的**——\`plan_generation_enabled\` 依赖 \`planner_enabled\` 为 True（如果 planner 都关了，计划生成不可能工作）。这是能力之间的依赖关系，但当前代码中没有显式的依赖图——\`plan.py:122\` 做了自己的 gate 检查，但没有检查上游的 \`planner_enabled\`。
 
 ### 如果做一个能力自画像查询
 

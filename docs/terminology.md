@@ -4,7 +4,7 @@
 > **标准叫法原则**：中文为主 + 首次英文括号（用户 2026-12-13 sign-off）。
 > **英文括号规则**（2026-12-13 用户确认）：每个章节内该术语**首次出现**时标注英文原文「固化（consolidation）」，同章后续只用中文。
 > **计数口径**：下表「变体分布」为 `grep` 匹配**行数**（含派生词，如 `token` 匹配 `tokens`/`token_ledger`），是分布指标而非精确词频。精确替换须在统一批逐处判断上下文。
-> **最后更新**：2026-12-13（Phase 66 Batch 159）
+> **最后更新**：2026-12-13（Phase 66 Batch 160）
 
 ---
 
@@ -73,14 +73,14 @@
 
 → B159 已统一（脚本批量 733 处）：正文独立 token 682 + tokens 51 → Token/Tokens。代码符号保留 379 处（`token_ledger` 等 69 + `prompt_tokens` 等 310）。脚注 ID `[^token-est]` 保留小写。
 
-**4. 计划 / 规划** — 标准：计划（plan）/ 规划（planning），语义区分见 §三
+**4. 计划 / 规划** — 标准：计划（plan）/ 规划（planning），语义区分见 §三 ✅ B160 已统一
 | 章 | 计划 | 规划 | plan |
 |:--:|:--:|:--:|:--:|
-| ch1 | 2 | 14 | 22 |
-| ch3 | 160 | 251 | 226 |
-| ch8 | 12 | 23 | 56 |
+| ch1 | 2 | 14 | 代码符号保留 |
+| ch3 | 160 | 251 | 代码符号保留 |
+| ch8 | 12 | 23 | 代码符号保留 |
 
-→ 英文 `plan` 大规模混入（ch3 达 226 行），「计划/规划」中文区分见 §三。统一动作：`plan`/`planner` 译回中文，保留「计划 vs 规划」的语义区分。
+→ B160 已统一（正文 20 处 + 1 笔误）：正文英文 `Plan`/`plan` 译「计划」（ch3 18 · ch8 1 · ch5 1），首次英文括号「计划（plan）」标注于 ch3 已交付方向列表「计划（plan）生成/存储」。代码符号（`planner`/`plan.py`/`PlanGenerator`/`PlanStore`/`PlanResult`/`plan_runs`/`plan_subtasks`/意图值 `plan`/mermaid 节点 `PLAN` 等）保留。`planning` 无正文英文残留（「任务规划」全中文），唯 2 处术语标题括号正序化（plan verification / planning with tool uncertainty）。附带修复 ch3 标题「Plangen」→「PlanGenerator」笔误。
 
 **5. 召回** — 标准：召回（recall）✅ B158 已统一
 | 章 | 召回 | recall |
