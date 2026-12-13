@@ -2900,7 +2900,7 @@ scored.sort(key=lambda x: x[1], reverse=True)  # 按 composite_score 降序
 
 这个 \`composite_score\` 是三个因素的乘积：
 - **语义相似度**（话题相关度）—— 来自 Embedding 做语义搜索
-- **艾宾浩斯强度**（时间衰减）—— 来自遗忘曲线 \`ForgettingEngine.current_strength()\`，距上次召回越久越弱
+- **艾宾浩斯强度**（时间衰减）—— 来自遗忘（forgetting）曲线 \`ForgettingEngine.current_strength()\`，距上次召回越久越弱
 - **重要性权重**（全局优先级）—— 每条记忆创建时赋予
 
 \`score = similarity × strength × importance\`

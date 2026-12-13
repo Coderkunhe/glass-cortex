@@ -231,7 +231,7 @@ graph TD
 <KVRow
   label="衰减参数 λ"
   value={decayLambda}
-  explain="λ 控制记忆衰减速度：λ 越大、遗忘越快。推荐值 0.5-1.0。当前值 0.8 属中等衰减。"
+  explain="λ 控制记忆衰减速度：λ 越大、遗忘（forgetting）越快。推荐值 0.5-1.0。当前值 0.8 属中等衰减。"
 />
 \`\`\`
 

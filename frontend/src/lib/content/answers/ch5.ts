@@ -287,7 +287,7 @@ id | content | importance | lambda | faiss_id | timestamp
 影响面：
 - \`RecallEngine.recall()\`（[recall.py:42](/src/memory/recall.py)）用 query embedding 做 FAISS 搜索——搜到的情节按分数排序。如果用户同时进行两个子任务（A 和 B），任务 A 的查询可能会搜到任务 B 产生的记忆，因为两者在向量空间中接近
 - 没有过滤条件，召回结果可能混入不属于当前任务上下文的情节
-- 用户说"忘了刚才那个子任务的事吧"——系统无法"选择性遗忘"某个子任务的记忆
+- 用户说"忘了刚才那个子任务的事吧"——系统无法"选择性遗忘（forgetting）"某个子任务的记忆
 
 #### 层级 1：隐式归属（session_id 软关联）
 

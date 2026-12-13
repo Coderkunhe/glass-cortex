@@ -4,7 +4,7 @@
 > **标准叫法原则**：中文为主 + 首次英文括号（用户 2026-12-13 sign-off）。
 > **英文括号规则**（2026-12-13 用户确认）：每个章节内该术语**首次出现**时标注英文原文「固化（consolidation）」，同章后续只用中文。
 > **计数口径**：下表「变体分布」为 `grep` 匹配**行数**（含派生词，如 `token` 匹配 `tokens`/`token_ledger`），是分布指标而非精确词频。精确替换须在统一批逐处判断上下文。
-> **最后更新**：2026-12-13（Phase 66 Batch 162）
+> **最后更新**：2026-12-13（Phase 66 Batch 165）
 
 ---
 
@@ -103,7 +103,9 @@
 
 **8. 向量** — 标准：向量（vector）。ch2 78/4 为主，其余章仅中文。`vector` 零星收尾。与「嵌入」关系见 §三。
 
-**9. 遗忘** — 标准：遗忘（forgetting）。ch2 94/14、ch6 9/8 中英混用。统一为「遗忘（forgetting）」。
+**9. 遗忘** — 标准：遗忘（forgetting）✅ B165 已统一
+
+→ B165 已统一（正文 0 处 + 首注 6 处）：正文已全用中文「遗忘」，无英文 `forget`/`forgetting` 正文需译（唯一英文 forgetting 是 ch6:256 认知科学专名「时间依赖遗忘 (time-dependent forgetting)」「线索依赖遗忘 (cue-dependent forgetting)」，保留）。首次英文括号「遗忘（forgetting）」技术义 6 章（ch1 遗忘曲线 · ch2 遗忘引擎 · ch5 选择性遗忘 · ch6 记忆系统遗忘 · ch7 遗忘速率 · ch8 遗忘引擎）。代码符号保留（`forget.py`/`ForgettingEngine`/`self.forgetting`/`FORGET` mermaid/`DecayEngine.decay_all()` 等）。ch3/ch4 无中文「遗忘」，不落首注。
 
 **10. 事实** — 标准：事实（fact）✅ B162 已统一
 | 章 | 事实 | fact |

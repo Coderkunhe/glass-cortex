@@ -8,13 +8,13 @@
 
 ## 🔖 当前断点（下一步直接做这个）
 
-**Phase 66 Batch 164 — 衰减统一已闭环 ✅** — 6 内容文件：正文英文 `decay` →「衰减」0 处（正文已全中文），首次括号「衰减（decay）」技术义 6 章（ch1/ch2/ch5/ch6/ch7/ch8）。代码符号（`decay_all`/`decay_lambda`/`DECAY`/`DecayEngine` 等）保留。口语义「衰减」（ch1 信息衰减/ch4 注意力衰减）不落首注，ch1 另有记忆遗忘「时间衰减」已落首注。tsc 0 · eslint 0 · vitest 1865。L5 拉通（B163+B164）完成。
+**Phase 66 Batch 165 — 遗忘统一已闭环 ✅** — 6 内容文件：正文英文 `forget`/`forgetting` →「遗忘」0 处（正文已全中文），首次括号「遗忘（forgetting）」技术义 6 章（ch1 遗忘曲线/ch2 遗忘引擎/ch5 选择性遗忘/ch6 记忆系统遗忘/ch7 遗忘速率/ch8 遗忘引擎）。代码符号（`forget.py`/`ForgettingEngine`/`self.forgetting`/`FORGET` mermaid/`DecayEngine.decay_all()` 等）保留。ch6:256 认知科学专名 `time-dependent/cue-dependent forgetting` 保留。ch3/ch4 无「遗忘」不落首注。tsc 0 · eslint 0 · vitest 1865。命名决策：首注用 `forgetting`（学术标准），handoff 原 `forget` 为笔误。
 
-**下一步（Phase 66 Batch 165 — 遗忘 forget 统一 · Q2-1 🟠 第二梯队第五项）**：
-1. **补中文叫法「遗忘（forget）」**：terminology.md 对应条目标记，正文英文 `forget`/`forgetting` →「遗忘」，首次括号「遗忘（forget）」。代码符号（`forget.py`/`decay_all()`/`ForgetEngine` 等）保留。
+**下一步（Phase 66 Batch 166 — 嵌入 embedding 统一 · Q2-1 🟠 第二梯队第六项）**：
+1. **补中文叫法「嵌入（embedding）」**：terminology.md 对应条目标记，正文英文 `embedding`/`embed` →「嵌入」，首次括号「嵌入（embedding）」。代码符号保留。
 2. **开工前**：精确全量映射（纪律 21），逐词排除代码符号，勿整行 `rg -v`（B160 教训）。
 3. **验证**：vitest + make check-docs。
-4. **L5 门禁**：B164 后 checkpoint 已复位，B166 提交前触发下一次 L5 拉通。
+4. **L5 门禁**：B165 后 checkpoint 累积 1/2，B166 提交前触发 L5 拉通。
 
 - **Q2-1 🟠 第二梯队排批（用户 2026-12-13 sign-off）**：B161 情节 → B162 事实 → B163 意图 → B164 衰减 → B165 遗忘 → B166 嵌入 → B167 向量 → B168 反思 → B169 相似度 → B170 溢出 → B171 缓存 → B172 检索+🟢收尾（上下文窗口/预算/成本定价）。每 2 批 L5 拉通。
 
