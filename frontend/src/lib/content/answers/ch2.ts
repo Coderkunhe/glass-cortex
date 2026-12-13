@@ -574,7 +574,7 @@ def extract_and_store(self, user_msg, assistant_msg):
 
 **将文本编码为稠密向量（vector）——一个 768 维的浮点数数组——压缩掉 90% 以上的原始信息，只保留"语义方向"。** GlassCortex 通过 \`IndexManager\` 调用嵌入模型，将文本编码后存入 FAISS 索引。
 
-- **优点**：压缩比最高（~50-100×），支持语义比较——"猫"和"布偶"的向量距离比"猫"和"主板"的近得多。适合大规模相似度搜索，一次编码后永久受益。
+- **优点**：压缩比最高（~50-100×），支持语义比较——"猫"和"布偶"的向量距离比"猫"和"主板"的近得多。适合大规模相似度（similarity）搜索，一次编码后永久受益。
 - **缺点**：不可逆——无法从向量重建原文。纯有损——丢失所有具体的词语和细节。只适合"找相似的"，不适合"还原内容"。
 
 ### 手段五：硬截断（"最后的手段"）
@@ -1901,7 +1901,7 @@ GlassCortex 使用 \`IndexFlatIP\`（内积索引，等价于余弦相似度）�
 1. 用户查询 → 嵌入 编码 → FAISS 语义搜索（top-k 候选）
 2. 语义去重（\`deduplicate_candidates()\`，余弦阈值 0.92）
 3. 通过 faiss_id 反查 SQLite（\`get_episodes_by_faiss_id()\`、\`get_facts_by_faiss_id()\`）
-4. 评分排序（similarity × strength × importance）+ MMR 多样性重排
+4. 评分排序（相似度 × strength × importance）+ MMR 多样性重排
 
 - **优点**：语义搜索——不需要关键词匹配，意思相近的内容也能找到。FAISS 是 C++ 实现，检索速度极快（百万级 10ms 量级）。IndexFlatIP 是精确索引（不损失召回率）。
 - **缺点**：IndexFlatIP 是暴力检索——数据量超过 10 万条后速度明显下降（需要切换到 IVF/IndexLSH 等近似索引）。向量索引和 SQLite 是外部关联——删除一条记忆需要同时从 FAISS 和 SQLite 中移除，缺少统一事务，可能产生孤儿向量。

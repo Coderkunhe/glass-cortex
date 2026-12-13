@@ -1101,7 +1101,7 @@ flowchart LR
 filtered = [(fid, sim) for fid, sim in results if sim >= threshold]
 \`\`\`
 
-（[document_retriever.py:47](/src/rag/document_retriever.py)）——相似度低于 0.2 的直接扔掉。这道阈值把关的是**"召回得够不够近"**，不是**"召回的到底对不对"**。一个 0.73 的片段可能是"语义向量接近但实际答非所问"，阈值对此无能为力。
+（[document_retriever.py:47](/src/rag/document_retriever.py)）——相似度（similarity）低于 0.2 的直接扔掉。这道阈值把关的是**"召回得够不够近"**，不是**"召回的到底对不对"**。一个 0.73 的片段可能是"语义向量接近但实际答非所问"，阈值对此无能为力。
 
 ### 文档检索 vs 记忆召回：两种失败哲学
 

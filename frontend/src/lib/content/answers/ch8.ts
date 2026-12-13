@@ -10,7 +10,7 @@ export const CH8_ANSWERS: Answer[] = [
     priority: "P3",
     confidence: { l0: 0.93, l1: 0.91, l2: 0.88, l3: 0.85 },
     overallConfidence: 0.85,
-    l0: 'GlassCortex 有完整的置信度赋值体系——四个 Planner 模块共享同一套常量（_FALLBACK_CONFIDENCE=0.3 / _DEFAULT_CONFIDENCE=0.5），事实（fact）层有 merge boost + conflict penalty 的置信度更新机制，召回（recall）的 score 是 similarity × confidence——但所有这些数字都没有与"实际准确率"做对比的反馈回路，校准链路在当前代码中是断开的。',
+    l0: 'GlassCortex 有完整的置信度赋值体系——四个 Planner 模块共享同一套常量（_FALLBACK_CONFIDENCE=0.3 / _DEFAULT_CONFIDENCE=0.5），事实（fact）层有 merge boost + conflict penalty 的置信度更新机制，召回（recall）的 score 是相似度（similarity）× confidence——但所有这些数字都没有与"实际准确率"做对比的反馈回路，校准链路在当前代码中是断开的。',
     l1: `假设你雇了一个天气预报员。每天早晨他说"今天有 70% 的概率下雨"，你打开窗一看——晴空万里。第二天、第三天同样的事发生。问题是：这个 70% 的"置信度"和实际的下雨频率之间没有任何校准机制——预报员从不回头看"我说 70% 的那些天，到底下了多少天雨"。
 
 GlassCortex 的置信度系统恰好处于这个状态。它有足够精准的数字，但校准回路是断开的。

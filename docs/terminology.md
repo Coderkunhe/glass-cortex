@@ -4,7 +4,7 @@
 > **标准叫法原则**：中文为主 + 首次英文括号（用户 2026-12-13 sign-off）。
 > **英文括号规则**（2026-12-13 用户确认）：每个章节内该术语**首次出现**时标注英文原文「固化（consolidation）」，同章后续只用中文。
 > **计数口径**：下表「变体分布」为 `grep` 匹配**行数**（含派生词，如 `token` 匹配 `tokens`/`token_ledger`），是分布指标而非精确词频。精确替换须在统一批逐处判断上下文。
-> **最后更新**：2026-12-13（Phase 66 Batch 168）
+> **最后更新**：2026-12-13（Phase 66 Batch 169）
 
 ---
 
@@ -139,7 +139,9 @@
 
 → B168 已统一（正文 0 处替换 + 首注 3 章）：正文英文 `reflection`/`reflect` 仅代码符号（`reflection.py`/`ReflectionEngine`/`reflect()`/`ReflectionResult`/`reflection_insights`/`REFLECT` mermaid/`_REFLECTION_MAX_TOKENS` 等），保留原样；首次英文括号「反思（reflection）」技术义 3 章（ch1 执行后的反思 · ch3 执行后反思 · ch8 反思能力）。ch8:437 表格「事后反思（Reflection）」大写为模块专名（同表「（Replan）/（Conflict）」），保留。其余章（ch2/ch4/ch5/ch6/ch7）无「反思」不落首注。
 
-**14. 相似度** — 标准：相似度（similarity）。ch2 52/12、ch1 21/6 中英混用。统一为「相似度（similarity）」。
+**14. 相似度** — 标准：相似度（similarity）✅ B169 已统一
+
+→ B169 已统一（正文 2 处替换 + 首注 7 章）：正文英文 `similarity` 仅 2 处（ch2:1904 评分排序公式「similarity × strength × importance」→「相似度」、ch8:13 召回 score「similarity × confidence」→「相似度」），其余 30 处英文均为代码符号（变量 `similarity`/`similarity_threshold`/`max_similarity`/`query_similarity`、函数 `cosine_similarity()`/`cosine_sim()`、JSON 键 `"similarity"`、类型 `similarity: float | None`、mermaid 标签、FAISS 专名 `Facebook AI Similarity Search`），保留原样。首次英文括号「相似度（similarity）」技术义 7 章（ch1 相似度比较 · ch2 相似度搜索 · ch3 历史经验相似度 · ch4 缓存命中相似度 · ch5 阈值过滤相似度 · ch7 余弦相似度 · ch8 召回 score）。ch6 无「相似度」不落首注。ch2:3297 预置公式对照「相似度 (similarity) × 强度 (strength) × 重要性 (importance)」（半角括号，公式 glossary）保留原样。ch2:1904 公式中 `strength`/`importance` 英文属非 20 术语范围，未译。
 
 **15. 衰减** — 标准：衰减（decay）✅ B164 已统一
 

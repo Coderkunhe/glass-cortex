@@ -36,7 +36,7 @@ GlassCortex 面对三群读者——终端用户（好奇 AI 怎么工作）、�
 同一件事情，ProcessDrawer 展开 3 步流水线：
 
 > **步骤 1：SQL 查询** — \`WHERE predicate = '偏好' AND profile = current\` — 2ms
-> **步骤 2：FAISS 向量（vector）检索** — 检索 top_k=5，余弦相似度 0.87 — 15ms
+> **步骤 2：FAISS 向量（vector）检索** — 检索 top_k=5，余弦相似度（similarity）0.87 — 15ms
 > **步骤 3：MMR λ=0.5 重排序** — 最终选中 1 条 — 3ms
 
 他关心的是每个环节的耗时、错误率、参数设置。ProcessDrawer 的 Section 1 到 Section 4 就是在回答他的问题——不需要美化，不需要类比，直接给原始数据。
