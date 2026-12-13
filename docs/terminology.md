@@ -4,7 +4,7 @@
 > **标准叫法原则**：中文为主 + 首次英文括号（用户 2026-12-13 sign-off）。
 > **英文括号规则**（2026-12-13 用户确认）：每个章节内该术语**首次出现**时标注英文原文「固化（consolidation）」，同章后续只用中文。
 > **计数口径**：下表「变体分布」为 `grep` 匹配**行数**（含派生词，如 `token` 匹配 `tokens`/`token_ledger`），是分布指标而非精确词频。精确替换须在统一批逐处判断上下文。
-> **最后更新**：2026-12-13（Phase 66 Batch 166）
+> **最后更新**：2026-12-13（Phase 66 Batch 167）
 
 ---
 
@@ -103,7 +103,9 @@
 
 → B166 已统一（正文 62 处替换 + 首注 6 章）：正文英文 `embedding`/`Embedding`/`embeddings` →「嵌入」（ch1 16 · ch2 30 · ch3 1 · ch4 6 · ch5 6 · ch8 3）。首次英文括号「嵌入（embedding）」技术义 6 章（ch1 语义粒度 · ch2 向量嵌入 · ch3 相似度 · ch4 嵌入向量 · ch5 偏差 · ch8 模型加载）。代码符号保留（`embed.py`/`EmbeddingCache`/`self.embed()`/`self.embedder.embed()`/`"embedding"` call_point 字符串/`mem["embedding"]`/`embedding: list`/mermaid `EMBED` 节点/ledger 输出 等）。动词义「嵌入」（ch3 任务规划嵌入/ch7 局部嵌入/ch2 知识网络嵌入）不落首注。技术专名 `Rotary Position Embedding / RoPE` →「旋转位置编码（RoPE）」（用户指定）；ch4:986 `Embedding 调用`（账本 call_point 名）保留英文。
 
-**8. 向量** — 标准：向量（vector）。ch2 78/4 为主，其余章仅中文。`vector` 零星收尾。与「嵌入」关系见 §三。
+**8. 向量** — 标准：向量（vector）✅ B167 已统一
+
+→ B167 已统一（正文 0 处替换 + 首注 6 章）：正文英文 `vector` 仅 4 处且均为代码符号（`kept_vectors`/`kept_vec`/`.vector` 属性），保留原样；首次英文括号「向量（vector）」技术义 6 章（ch1 FAISS 向量索引 · ch2 稠密向量定义 · ch3 向量检索 · ch4 算出向量 · ch5 向量空间 · ch7 FAISS 向量检索）。ch6 无「向量」不落首注；ch8「向量」仅出现于 mermaid 节点（384 维向量）与表格派生词（嵌入向量化），无正文锚点不落首注。与「嵌入」关系见 §三。
 
 **9. 遗忘** — 标准：遗忘（forgetting）✅ B165 已统一
 

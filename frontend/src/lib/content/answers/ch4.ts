@@ -179,7 +179,7 @@ AI 省 Token 的逻辑完全一样。省 Token 不是「少说话」——那样
 
 最理想的节省——**已经算过的东西不算第二遍**。
 
-在 GlassCortex 中，\`EmbeddingCache\` 用 FAISS 索引缓存文本的嵌入（embedding）向量。用户说「我喜欢猫」，第一次调用嵌入 API 算出向量存下来。第二天用户又说「我喜欢猫」——直接从 FAISS 索引中取，一次 API 调用都不花。\`FactExtractor\` 同样缓存事实抽取结果——同一条消息不抽两次三元组。
+在 GlassCortex 中，\`EmbeddingCache\` 用 FAISS 索引缓存文本的嵌入（embedding）向量。用户说「我喜欢猫」，第一次调用嵌入 API 算出向量（vector）存下来。第二天用户又说「我喜欢猫」——直接从 FAISS 索引中取，一次 API 调用都不花。\`FactExtractor\` 同样缓存事实抽取结果——同一条消息不抽两次三元组。
 
 \`\`\`python
 # src/cache.py — EmbeddingCache.get() 命中时记录节省

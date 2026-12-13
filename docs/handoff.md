@@ -1,6 +1,6 @@
 # 交接断点板（Handoff Board）
 
-> 最后更新: 2026-12-13 (Phase 66 B162 事实统一已闭环 · B163 意图待做)
+> 最后更新: 2026-12-13 (Phase 66 Batch 167 向量统一已闭环 · B168 反思待做)
 > **规则**：每批 commit 前更新本文件「当前断点」段。新会话首条读本文件即知断点，**无需再记接头暗号**。
 > 快速查看：`make handoff` 打印当前断点段。`make check-docs` 基线会自动浮出 `🔖 当前断点` 行（SessionStart hook 每次重启都跑 → 重启即见，无需记暗号），并在断点板落后于需求日志时告警。
 
@@ -8,18 +8,19 @@
 
 ## 🔖 当前断点（下一步直接做这个）
 
-**Phase 66 Batch 166 — 嵌入统一已闭环 ✅** — 6 内容文件：正文英文 `embedding`/`Embedding` →「嵌入」62 处（ch1 16/ch2 30/ch3 1/ch4 6/ch5 6/ch8 3），首次括号「嵌入（embedding）」技术义 6 章（ch1 语义粒度/ch2 向量嵌入/ch3 相似度/ch4 嵌入向量/ch5 偏差/ch8 模型加载）。代码符号（`embed.py`/`EmbeddingCache`/`self.embed()`/`"embedding"` call_point/`mem["embedding"]`/`EMBED` mermaid 等）保留。动词义「嵌入」（ch3 任务规划嵌入/ch7 局部嵌入/ch2 知识网络嵌入）不落首注。`Rotary Position Embedding` →「旋转位置编码（RoPE）」（用户指定）；ch4:986 `Embedding 调用` 保留英文。tsc 0 · eslint 0 · vitest 1865。L5 拉通（B165+B166）完成。
+**Phase 66 Batch 167 — 向量统一已闭环 ✅** — 6 内容文件：正文英文 `vector` →「向量」0 处（4 处独立 `vector` 均为代码符号 `kept_vectors`/`kept_vec`/`.vector`，保留），首次括号「向量（vector）」技术义 6 章（ch1 FAISS 向量索引/ch2 稠密向量定义/ch3 向量检索/ch4 算出向量/ch5 向量空间/ch7 FAISS 向量检索）。ch6 无向量 · ch8 仅 mermaid 节点/派生词，不落首注。tsc 0 · eslint 0 · vitest 1865。L5 累积 1/2（B167）。
 
-**下一步（Phase 66 Batch 167 — 向量 vector 统一 · Q2-1 🟠 第二梯队第七项）**：
-1. **补中文叫法「向量（vector）」**：terminology.md 对应条目标记，正文英文 `vector` →「向量」，首次括号「向量（vector）」。代码符号保留。
-2. **开工前**：精确全量映射（纪律 21），逐词排除代码符号，勿整行 `rg -v`（B160 教训）。
+**下一步（Phase 66 Batch 168 — 反思 reflection 统一 · Q2-1 🟠 第二梯队第八项）**：
+1. **补中文叫法「反思（reflection）」**：terminology.md 对应条目标记，正文英文 `reflection` →「反思」，首次括号「反思（reflection）」。代码符号保留。
+2. **开工前**：精确全量映射（纪律 21），逐词排除代码符号。
 3. **验证**：vitest + make check-docs。
-4. **L5 门禁**：B166 后 checkpoint 已复位，B168 提交前触发下一次 L5 拉通。
+4. **L5 门禁**：B167 累积 1/2，B168 提交前触发下一次 L5 拉通（2 批累积）。
 
 - **Q2-1 🟠 第二梯队排批（用户 2026-12-13 sign-off）**：B161 情节 → B162 事实 → B163 意图 → B164 衰减 → B165 遗忘 → B166 嵌入 → B167 向量 → B168 反思 → B169 相似度 → B170 溢出 → B171 缓存 → B172 检索+🟢收尾（上下文窗口/预算/成本定价）。每 2 批 L5 拉通。
 
 ## 📌 上一步完成
 
+- **Phase 66 Batch 167** — 向量统一（Q2-1 🟠 第七项）。6 内容文件：正文英文 vector →「向量」0 处（4 处代码符号保留），首次括号「向量（vector）」6 章（ch1/ch2/ch3/ch4/ch5/ch7）。tsc 0 · eslint 0 · vitest 1865。
 - **Phase 66 Batch 160** — 计划/规划统一（Q2-1 🔴 第五项 · 第一梯队收尾）。3 内容文件 20 处正文英文 `Plan`/`plan` →「计划」+ 1 处「Plangen」笔误修复。首次括号「计划（plan）」。含 L5 拉通（B158+B159）。
 - **Phase 66 Batch 159** — Token 大小写统一（Q2-1 🔴 第四项）。7 内容文件 733 处脚本批量替换（token 682 + tokens 51 → Token/Tokens），代码符号 379 处 + 脚注 ID 2 处保留。
 - **Phase 66 Batch 158** — 召回统一（Q2-1 🔴 第三项）。8 内容文件 33 处替换：8 首次括号「召回（recall）」+ 25 正文英文 recall/recalled →「召回」。213 处代码符号保留 + RAGAS Context Recall 保留。
@@ -61,7 +62,7 @@
 ## ⚠️ 下批前必做
 
 - **I-159 已修复** ✅：损坏 `documents.usearch` → `get_document_index` magic 校验 + 删除重建。E2E 跑通验证方式：`DOCUMENTS__ENABLED=1 DOCUMENTS__RAG_GROUNDING_ENABLED=1` 起后端 → `make check-grounding`。
-- **L5 拉通**：Batch 12 后已复位，B161 累积 1/2。**下一 Batch 提交前触发下一次拉通**。
+- **L5 拉通**：B166 后 checkpoint 已复位，B167 累积 1/2。**B168 提交前触发下一次拉通**。
 - **前端提交先起后端**：`check-theme`/`check-coordination`（Playwright）只自启 Next dev(:3000)，**不启后端**。先 `PYTHONPATH=. HF_HUB_OFFLINE=1 ./venv/bin/uvicorn api.main:app --port 8000` 等 `/health` 200，否则 `ERR_CONNECTION_REFUSED` 判 FAIL。
 
 ## 🗺️ 剩余远期（4 项）
