@@ -10,8 +10,13 @@
 
 **Phase 1000 Batch 166 已闭环 ✅（治理：learn 正课 file:line 锚点全量 sweep）** — 45 处锚点修正（markdown 链接 25 + 裸/范围引用 19 + TokenLedger call_point 事实修正），覆盖 ch1/ch2/ch5/ch6/ch7/ch8 六文件。全量重扫 0 残留 · tsc 0 · vitest 1865（零新增）。
 
-**下一步（待确认）**：
-- **docs 历史层 `B[0-9]` 简写大清理**（5,824 处，需确认是否执行）。
+**下一步（新会话第一件事 = 文档全量同步，用户 12-13 明确要求）**：
+- `docs/architecture.md` 最后更新停在 12-11（Phase 70 Batch 12），Batch 161-166 未同步（Phase 71 MCP / Phase 72 正课 / 治理批 163-166）。
+- `docs/lessons-learned.md` 最新 LRN 停在 LRN-2026-066（7 月），对抗审查盲区 / Issue ID 冻结 / 锚点 stale 等经验未沉淀。
+- `docs/pitfalls.md` 缺「file:line 锚点随源码推移漂移」的坑。
+- 检查 CLAUDE.md「工程规则」vs「协作纪律」两段编号（各有 16-21）是否需澄清。
+
+**另待确认**：docs 历史层 `B[0-9]` 简写大清理（5,824 处）。
 
 - **L5 拉通**：B163→164 已拉通并复位（累积 0/2）。
 - **剩余远期 4 项**（Phase 72 完结后待排）：C9 i18n（大）· Q2 内容准确性 · Q3 前端架构 · Q4 DevOps。
