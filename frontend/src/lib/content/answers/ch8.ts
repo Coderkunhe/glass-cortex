@@ -567,7 +567,7 @@ graph TD
 
     subgraph 能做但不知道["⚠️ 能做但未声明"]
         EMBED["嵌入模型<br/>all-MiniLM-L6-v2<br/>384 维向量"]
-        CACHE["缓存层<br/>bootstrap.py<br/>embedding + 事实缓存"]
+        CACHE["缓存层<br/>bootstrap.py<br/>嵌入 + 事实缓存"]
         DECAY["遗忘引擎<br/>decay_all()<br/>按小时衰减"]
     end
 
@@ -596,7 +596,7 @@ graph TD
 当前的能力边界信息分散在三个地方：
 - \`src/config.py\`：十个开关的值
 - \`api/routers/\`：八个路由模块的注册
-- \`src/bootstrap.py\`：启动时的初始化顺序（嵌入模型加载 → 缓存预热 → 索引加载）
+- \`src/bootstrap.py\`：启动时的初始化顺序（嵌入（embedding）模型加载 → 缓存预热 → 索引加载）
 
 这三处信息没有一个统一的"能力清单"数据结构。如果用户在对话中问"你能做什么？"，系统只能靠 LLM 的通用知识回答——它不会去查询自己的 config 或路由表来给出针对性的答案。一个真正的"能力边界自画像"应该是系统在启动时构建一个能力清单，并在被问到时能引用它。
 
@@ -620,7 +620,7 @@ graph TD
 |------|---------|------|---------|
 | 对话生成 | \`chat/engine.py\` | Token 计量 | \`token_ledger.py\` |
 | 流式响应 | \`api/routers/chat.py\` | 嵌入向量化 | \`embed.py\` |
-| 记忆 CRUD | \`api/routers/memory.py\` | 缓存（embedding+事实） | \`bootstrap.py\` / \`cache.py\` |
+| 记忆 CRUD | \`api/routers/memory.py\` | 缓存（嵌入+事实） | \`bootstrap.py\` / \`cache.py\` |
 | 上下文分区查询 | \`api/routers/context.py\` | 遗忘衰减（decay） | \`memory/forget.py\` |
 | 反思引擎 | \`planner/reflection.py\` | 重规划检测 | \`planner/replan.py\` |
 

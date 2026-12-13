@@ -8,13 +8,13 @@
 
 ## 🔖 当前断点（下一步直接做这个）
 
-**Phase 66 Batch 165 — 遗忘统一已闭环 ✅** — 6 内容文件：正文英文 `forget`/`forgetting` →「遗忘」0 处（正文已全中文），首次括号「遗忘（forgetting）」技术义 6 章（ch1 遗忘曲线/ch2 遗忘引擎/ch5 选择性遗忘/ch6 记忆系统遗忘/ch7 遗忘速率/ch8 遗忘引擎）。代码符号（`forget.py`/`ForgettingEngine`/`self.forgetting`/`FORGET` mermaid/`DecayEngine.decay_all()` 等）保留。ch6:256 认知科学专名 `time-dependent/cue-dependent forgetting` 保留。ch3/ch4 无「遗忘」不落首注。tsc 0 · eslint 0 · vitest 1865。命名决策：首注用 `forgetting`（学术标准），handoff 原 `forget` 为笔误。
+**Phase 66 Batch 166 — 嵌入统一已闭环 ✅** — 6 内容文件：正文英文 `embedding`/`Embedding` →「嵌入」62 处（ch1 16/ch2 30/ch3 1/ch4 6/ch5 6/ch8 3），首次括号「嵌入（embedding）」技术义 6 章（ch1 语义粒度/ch2 向量嵌入/ch3 相似度/ch4 嵌入向量/ch5 偏差/ch8 模型加载）。代码符号（`embed.py`/`EmbeddingCache`/`self.embed()`/`"embedding"` call_point/`mem["embedding"]`/`EMBED` mermaid 等）保留。动词义「嵌入」（ch3 任务规划嵌入/ch7 局部嵌入/ch2 知识网络嵌入）不落首注。`Rotary Position Embedding` →「旋转位置编码（RoPE）」（用户指定）；ch4:986 `Embedding 调用` 保留英文。tsc 0 · eslint 0 · vitest 1865。L5 拉通（B165+B166）完成。
 
-**下一步（Phase 66 Batch 166 — 嵌入 embedding 统一 · Q2-1 🟠 第二梯队第六项）**：
-1. **补中文叫法「嵌入（embedding）」**：terminology.md 对应条目标记，正文英文 `embedding`/`embed` →「嵌入」，首次括号「嵌入（embedding）」。代码符号保留。
+**下一步（Phase 66 Batch 167 — 向量 vector 统一 · Q2-1 🟠 第二梯队第七项）**：
+1. **补中文叫法「向量（vector）」**：terminology.md 对应条目标记，正文英文 `vector` →「向量」，首次括号「向量（vector）」。代码符号保留。
 2. **开工前**：精确全量映射（纪律 21），逐词排除代码符号，勿整行 `rg -v`（B160 教训）。
 3. **验证**：vitest + make check-docs。
-4. **L5 门禁**：B165 后 checkpoint 累积 1/2，B166 提交前触发 L5 拉通。
+4. **L5 门禁**：B166 后 checkpoint 已复位，B168 提交前触发下一次 L5 拉通。
 
 - **Q2-1 🟠 第二梯队排批（用户 2026-12-13 sign-off）**：B161 情节 → B162 事实 → B163 意图 → B164 衰减 → B165 遗忘 → B166 嵌入 → B167 向量 → B168 反思 → B169 相似度 → B170 溢出 → B171 缓存 → B172 检索+🟢收尾（上下文窗口/预算/成本定价）。每 2 批 L5 拉通。
 

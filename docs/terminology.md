@@ -4,7 +4,7 @@
 > **标准叫法原则**：中文为主 + 首次英文括号（用户 2026-12-13 sign-off）。
 > **英文括号规则**（2026-12-13 用户确认）：每个章节内该术语**首次出现**时标注英文原文「固化（consolidation）」，同章后续只用中文。
 > **计数口径**：下表「变体分布」为 `grep` 匹配**行数**（含派生词，如 `token` 匹配 `tokens`/`token_ledger`），是分布指标而非精确词频。精确替换须在统一批逐处判断上下文。
-> **最后更新**：2026-12-13（Phase 66 Batch 165）
+> **最后更新**：2026-12-13（Phase 66 Batch 166）
 
 ---
 
@@ -99,7 +99,9 @@
 
 **6. 检索** — 标准：检索（retrieval）。基本中文为主，`retriev*` 仅 ch1(2)/ch4(1)/ch5(7)/ch7(1) 零星。统一为「检索（retrieval）」。
 
-**7. 嵌入** — 标准：嵌入（embedding）。ch1 10/13、ch2 26/26、ch4 11/20、ch5 0/8、ch8 5/2 中英混用。统一为「嵌入（embedding）」。
+**7. 嵌入** — 标准：嵌入（embedding）✅ B166 已统一
+
+→ B166 已统一（正文 62 处替换 + 首注 6 章）：正文英文 `embedding`/`Embedding`/`embeddings` →「嵌入」（ch1 16 · ch2 30 · ch3 1 · ch4 6 · ch5 6 · ch8 3）。首次英文括号「嵌入（embedding）」技术义 6 章（ch1 语义粒度 · ch2 向量嵌入 · ch3 相似度 · ch4 嵌入向量 · ch5 偏差 · ch8 模型加载）。代码符号保留（`embed.py`/`EmbeddingCache`/`self.embed()`/`self.embedder.embed()`/`"embedding"` call_point 字符串/`mem["embedding"]`/`embedding: list`/mermaid `EMBED` 节点/ledger 输出 等）。动词义「嵌入」（ch3 任务规划嵌入/ch7 局部嵌入/ch2 知识网络嵌入）不落首注。技术专名 `Rotary Position Embedding / RoPE` →「旋转位置编码（RoPE）」（用户指定）；ch4:986 `Embedding 调用`（账本 call_point 名）保留英文。
 
 **8. 向量** — 标准：向量（vector）。ch2 78/4 为主，其余章仅中文。`vector` 零星收尾。与「嵌入」关系见 §三。
 
