@@ -1,6 +1,6 @@
 # 交接断点板（Handoff Board）
 
-> 最后更新: 2026-12-13 (Phase 1000 Batch 164 审查修复 C · 打磨 — 测试盲区 + 五端点→六端点 + documents_count 命名)
+> 最后更新: 2026-12-13 (Phase 1000 Batch 165 治理 · Issue ID 冻结 + 规则 19/20/21 防呆落地)
 > **规则**：每批 commit 前更新本文件「当前断点」段。新会话首条读本文件即知断点，**无需再记接头暗号**。
 > 快速查看：`make handoff` 打印当前断点段。`make check-docs` 基线会自动浮出 `🔖 当前断点` 行（SessionStart hook 每次重启都跑 → 重启即见，无需记暗号），并在断点板落后于需求日志时告警。
 
@@ -8,16 +8,18 @@
 
 ## 🔖 当前断点（下一步直接做这个）
 
-**Phase 1000 Batch 164 已闭环 ✅（审查修复 C · 🟡 打磨）** — ① `_bounded_int` 夹取逻辑 3 用例补全（top_k=0→1 / 999→50 / "abc"→5）；② `context_meta` 字段 `documents_count` → `doc_chunks_count`（实际存片段数，旧名误导）；③ roadmap/research-strategy「五端点」→「六端点」（B11 加 `/status` 后共 6 端点）。pytest 1418（+3）· 前端零改动。
+**Phase 1000 Batch 165 已闭环 ✅（治理：Issue ID 冻结 + 三条流程防呆）** — ① master-backlog Issue ID 冻结（I-100–I-161 历史保留，不再新增；治理待办执行时评估后归 `Phase 1000 Batch N`）；② CLAUDE.md 新增规则 19（边界用例前移）/ 20（对抗式审查常态化）/ 21（契约兑现对照）；③ methodology.md §3/§4/L5 模板/反模式/实例表落地。纯文档 Batch，零代码变更。
 
-**下一步 I-161（待排）** — learn 正课内容 `chat.py` 行号锚点系统性 stale（q5.3/q5.4/q5.5 步骤 1/2/3 范围 + TokenLedger call_point + 端点入口），需单独一批逐行核对修复（完整 sweep 覆盖所有 `[file:line]` 锚点）。
+**下一步（两件治理待办，无 issue ID，执行时评估编号）**：
+- **stale 锚点 sweep**：learn 正课 `chat.py` 行号锚点系统性 stale（q5.3/q5.4/q5.5 步骤 1/2/3 + TokenLedger call_point + 端点入口），完整 sweep 覆盖所有 `[file:line]` 锚点（原 I-161，已去编号）。
+- **docs 历史层 `B[0-9]` 简写大清理**（5,824 处，需确认是否执行）。
 
-- **L5 拉通**：B164 已拉通并复位（累积 0/2）。
-- **遗留治理**：docs 历史层 `B[0-9]` 简写大清理（5,824 处，原归 Batch 162，现顺延至 Batch 165+，需确认）。
+- **L5 拉通**：B163→164 已拉通并复位（累积 0/2）。
 - **剩余远期 4 项**（Phase 72 完结后待排）：C9 i18n（大）· Q2 内容准确性 · Q3 前端架构 · Q4 DevOps。
 
 ## 📌 上一步完成
 
+- **Phase 1000 Batch 165** — 治理：Issue ID 冻结（master-backlog 头部声明 + I-161 去编号）+ CLAUDE.md 规则 19/20/21 + methodology.md 落地。纯文档。
 - **Phase 1000 Batch 164** — 审查修复 C（🟡 打磨）。`_bounded_int` 夹取测试 3 用例 + `documents_count`→`doc_chunks_count` 命名 + roadmap/research-strategy「五端点」→「六端点」。pytest 1418（+3）· 前端零改动。
 - **Phase 1000 Batch 163** — 审查修复 B（🟠 安全硬化）。`_bounded_float` finite 检查 + `_bounded_bool` strengthen + upload 扩展名白名单/分块读 413 + 前端 topK/阈值 `Number.isFinite`。pytest 1415（+4）· vitest 1865（+4）。含 L5 拉通（B162→B163）。
 - **Phase 1000 Batch 162** — 审查修复 A。`IndexManager.load()` faiss_id 复用冲突修复（`index.size`→`max(_vectors.keys())+1`）+ `DocumentRetriever.search()` 相似度降序重排 + ch5.ts q5.1 残留锚点补齐。pytest 1411（+2）· vitest 1861。含 L5 拉通（B3→B4→B162）。
