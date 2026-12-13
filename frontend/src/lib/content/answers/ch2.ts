@@ -134,14 +134,14 @@ class Triple:
 | 关系类型灵活性 | 零（硬编码） | 低（预定义类型） | 高（LLM 自推断） |
 | 幻觉风险 | 零 | 低 | 中（需去重+冲突检测对抗） |
 | 部署成本 | 最低 | 高（两个模型） | 中（API 调用） |
-| 单次成本 | 零 | GPU 推理成本 | ~200-500 token |
+| 单次成本 | 零 | GPU 推理成本 | ~200-500 Token |
 | 维护成本 | 高（模板爆炸） | 中（重新标注） | 低（改 prompt） |
 | 可处理隐式事实 | 否 | 部分 | 是 |
 | 适合场景 | 固定表单 | 有标注数据 | 开放对话 |
 
 ### FactCache 的设计
 
-在 \`extract_and_store()\` 入口处，先计算「事实状态哈希」——把所有已有事实的 content 拼接取 SHA256。同一对 (user_msg, assistant_msg) + 同一事实状态 → 直接从缓存返回，跳过 LLM 调用。这个设计在连续对话中节省了大量 token——用户连续发消息，事实库没变的情况下同一轮对话不需要重复跑 LLM 抽取。
+在 \`extract_and_store()\` 入口处，先计算「事实状态哈希」——把所有已有事实的 content 拼接取 SHA256。同一对 (user_msg, assistant_msg) + 同一事实状态 → 直接从缓存返回，跳过 LLM 调用。这个设计在连续对话中节省了大量 Token——用户连续发消息，事实库没变的情况下同一轮对话不需要重复跑 LLM 抽取。
 
 > 置信度：0.93`,
     l3: `### 当前行业实践
@@ -160,7 +160,7 @@ class Triple:
 
 4. **跨语言事实融合**：用户有时说中文、有时夹杂英文术语。「我在做 machine learning」和「我在做机器学习」——两个事实语义相同但字面不同。Embedding 能抓到跨语言相似性，但结构化去重（predicate_key 精确匹配）做不到。
 
-5. **事实抽取的 token 成本 vs 价值**：每条事实抽取消耗 ~200-500 token，但不是所有被抽取的事实都会被后续对话召回。如何判断「这条事实值不值得抽」？高频召回的事实应该优先抽取和维护——但这个判断本身也需要成本。
+5. **事实抽取的 Token 成本 vs 价值**：每条事实抽取消耗 ~200-500 Token，但不是所有被抽取的事实都会被后续对话召回。如何判断「这条事实值不值得抽」？高频召回的事实应该优先抽取和维护——但这个判断本身也需要成本。
 
 ### GlassCortex 后续方向
 
@@ -509,7 +509,7 @@ def extract_and_store(self, user_msg, assistant_msg):
 
 ### 三原则：为什么不自愈
 
-1. **不自动重试**：解析失败后不再次调 LLM。重试只会产生另一份可能同样有问题的 JSON——而且浪费 token。失败的那轮事实抽取直接跳过，进入日志。
+1. **不自动重试**：解析失败后不再次调 LLM。重试只会产生另一份可能同样有问题的 JSON——而且浪费 Token。失败的那轮事实抽取直接跳过，进入日志。
 
 2. **不修复三元组**：不尝试用规则补全缺失的 subject/relation/object——非法三元组直接丢弃。修复可能掩盖 LLM 抽取的系统性问题。
 
@@ -526,7 +526,7 @@ def extract_and_store(self, user_msg, assistant_msg):
 
 **结构化输出约束（Structured Outputs）**：OpenAI 推出的 API 功能允许在调用时指定 JSON Schema，模型在生成时被约束保证输出合法 JSON。这可以从根本上消除防线二（JSON 格式容错解析）的需求。GlassCortex 当前的 DeepSeek API 还不支持 structured output，但一旦支持，第一条升级路径就是用它替换三层容错解析。
 
-**自我一致性评估**：在抽取时让 LLM 生成多条独立的三元组候选（不同的 temperature 设置），然后比较它们是否一致。如果三条候选中有两条一致、一条不同——不一致的那条更可能是幻觉。代价是增加了 3 倍 token 消耗。
+**自我一致性评估**：在抽取时让 LLM 生成多条独立的三元组候选（不同的 temperature 设置），然后比较它们是否一致。如果三条候选中有两条一致、一条不同——不一致的那条更可能是幻觉。代价是增加了 3 倍 Token 消耗。
 
 **检索增强抽取（RAE）**：在抽取前先检索已有的相关记忆（而非只是已有事实列表），让 LLM 在更完整的上下文语境中做抽取判断。这比当前只注入已有事实列表更有信息量——因为已有事实列表是干巴巴的三元组，而原始对话片段保留了语境。`,
     labLinks: [
@@ -542,7 +542,7 @@ def extract_and_store(self, user_msg, assistant_msg):
     confidence: { l0: 0.97, l1: 0.94, l2: 0.92, l3: 0.85 },
     overallConfidence: 0.85,
     l0: "信息压缩有五条路径：LLM 语义压缩（效果最好但最贵）、上下文溢出策略压缩（上下文感知的择优压缩）、事实蒸馏（把对话变事实三元组）、向量嵌入（不可逆的语义压缩）和硬截断（零成本但有损）——工程上按场景组合使用，不是选一条走到底。",
-    l1: `你和一个 AI 聊了一小时。那这一小时的对话内容怎么塞进只有几千 token 的上下文窗口？不压缩是不可能的——每一轮对话都是新内容，而窗口就这么大。
+    l1: `你和一个 AI 聊了一小时。那这一小时的对话内容怎么塞进只有几千 Token 的上下文窗口？不压缩是不可能的——每一轮对话都是新内容，而窗口就这么大。
 
 这就是信息压缩在 AI 记忆系统中的角色：**不是可选项，而是必选项。** 关键在于用什么手段压缩、压缩多少、损失多少。
 
@@ -558,7 +558,7 @@ def extract_and_store(self, user_msg, assistant_msg):
 
 ### 手段二：上下文溢出策略压缩（"择优压缩"）
 
-**上下文窗口快满时，不是一刀切，而是按相关度排序——高相关的原样保留，低相关的压缩为一句话摘要。** 这就是 \`overflow_sim.py\` 中"口述史家"策略做的事。\`simulate_overflow()\` 接收 recalled 记忆列表和 strategy 参数，先估 token，再按策略取舍。
+**上下文窗口快满时，不是一刀切，而是按相关度排序——高相关的原样保留，低相关的压缩为一句话摘要。** 这就是 \`overflow_sim.py\` 中"口述史家"策略做的事。\`simulate_overflow()\` 接收 recalled 记忆列表和 strategy 参数，先估 Token，再按策略取舍。
 
 - **优点**：上下文感知。最相关的信息完全无损，只有低相关的内容被压缩。而且压缩摘要（summary line）保留了条数和预览——"还有 3 条相关记忆：xxx、yyy……"——比直接丢弃透明。
 - **缺点**：低相关内容的摘要仍然可能丢失细节。如果用户的兴趣突然转移（从技术讨论转到闲聊），旧话题的高相关记忆可能仍然占据窗口。
@@ -579,7 +579,7 @@ def extract_and_store(self, user_msg, assistant_msg):
 
 ### 手段五：硬截断（"最后的手段"）
 
-**超出限制的直接丢弃。** FIFO 截断（最早的先丢）或阈值截断（超过 N tokens 就切）。\`overflow_sim.py\` 的"守门员"策略就是这种——严格先到先出，没有优先级判断。
+**超出限制的直接丢弃。** FIFO 截断（最早的先丢）或阈值截断（超过 N Tokens 就切）。\`overflow_sim.py\` 的"守门员"策略就是这种——严格先到先出，没有优先级判断。
 
 - **优点**：零成本、零延迟、可预测。不需要 LLM，不需要模型，什么都不需要。
 - **缺点**：粗糙。被丢弃的内容无论多重要、多相关，都按时间顺序丢。而且在截断点处的文本可能被切得半截——"这家餐厅的招牌菜是红烧肉，真的很……"——"……好吃"被切在下一段里了。
@@ -666,7 +666,7 @@ def compress_message(self, content: str) -> tuple[str, dict[str, object]]:
 
 2. **Graceful degradation**：LLM 调用失败时（APIError/RuntimeError），不崩溃，不回抛异常，\`logger.warning\` 记录后回退到 \`content[:200] + "..."\`。生产中 API 调用可能因网络抖动或限流失败——用户不该因为压缩挂了就丢回复。
 
-3. **Token 审计 + 压缩节省量**：每次压缩后调用 \`self._ledger.record("compression", prompt_tokens, completion_tokens)\` 记录 LLM 调用的 token 消耗，\`self._ledger.record_compression_savings()\` 单独追踪每次压缩节省了多少 token。这是 Phase 38 Token 透明化的数据基础——Token 油表上"压缩为你节省了 X tokens"就来自这里。
+3. **Token 审计 + 压缩节省量**：每次压缩后调用 \`self._ledger.record("compression", prompt_tokens, completion_tokens)\` 记录 LLM 调用的 Token 消耗，\`self._ledger.record_compression_savings()\` 单独追踪每次压缩节省了多少 Token。这是 Phase 38 Token 透明化的数据基础——Token 油表上"压缩为你节省了 X Tokens"就来自这里。
 
 **溢出策略压缩** — \`src/context/overflow_sim.py\` \`simulate_overflow(strategy="summarize")\`：
 
@@ -676,7 +676,7 @@ elif strategy == "summarize":
     sorted_items = sorted(memory_items, key=lambda x: cast(float, x["score"]), reverse=True)
     acc = 0
     for item in sorted_items:
-        t = cast(int, item["tokens"])
+        t = cast(int, item["Tokens"])
         if acc + t <= available:
             kept.append(item)
             acc += t
@@ -685,7 +685,7 @@ elif strategy == "summarize":
     if dropped_items:
         preview = "、".join(d for d in dropped_items[:3])
         summary_line = f"[已压缩] 还有 {len(dropped_items)} 条相关记忆：{preview}"
-        kept.append({"line": summary_line, "content": summary_line, "tokens": _estimate_tokens(summary_line), "score": 0.0, "kind": "summary"})
+        kept.append({"line": summary_line, "content": summary_line, "Tokens": _estimate_tokens(summary_line), "score": 0.0, "kind": "summary"})
 \`\`\`
 
 \`overflow_sim.py\` 定义了三种策略人格——"守门员"（truncate）、"策展人"（prioritize）、"口述史家"（summarize）。压缩策略的核心差异不是直接替换原文，而是**在丢弃前先尝试保留摘要**。\`summary_line\` 格式为 \`[已压缩] 还有 N 条相关记忆：xxx、yyy……\`——既压缩了内容又保留了透明度。
@@ -694,7 +694,7 @@ elif strategy == "summarize":
 
 事实蒸馏的压缩逻辑不在某一个函数里，而是整个抽取管线的副产品。用户自由文本 → 结构化三元组这个过程，本质上是用「结构」换取「密度」。完整的 LLM 抽取 + 去重 + 冲突检测详见 [q2.1] 事实抽取的 L2 代码引用段。
 
-**向量嵌入** — 通过 \`src/memory/index.py\` \`IndexManager\` 调用嵌入模型，将文本编码为 768 维向量存入 FAISS 索引。向量压缩比由嵌入维度决定——通常 embedding dim 远小于原文 token 数，因此信息被大幅压缩。检索时通过余弦相似度找到语义接近的记忆。
+**向量嵌入** — 通过 \`src/memory/index.py\` \`IndexManager\` 调用嵌入模型，将文本编码为 768 维向量存入 FAISS 索引。向量压缩比由嵌入维度决定——通常 embedding dim 远小于原文 Token 数，因此信息被大幅压缩。检索时通过余弦相似度找到语义接近的记忆。
 
 ### 五种手段对比
 
@@ -867,7 +867,7 @@ def compress_message(self, content: str) -> tuple[str, dict[str, object]]:
         summary = response.choices[0].message.content or ""
         logger.info("消息压缩完成", extra={"component": "compress", "original_len": len(content), "compressed_len": len(summary)})
         compressed = summary.strip() if summary.strip() else content[:200] + "..."  # 留空降级
-        # TokenLedger 记录 LLM 调用的 token 消耗和压缩节省量
+        # TokenLedger 记录 LLM 调用的 Token 消耗和压缩节省量
         if self._ledger is not None and response.usage is not None:
             self._ledger.record("compression", response.usage.prompt_tokens, response.usage.completion_tokens)
             saved = max(0, _estimate_tokens(content) - _estimate_tokens(compressed))
@@ -931,13 +931,13 @@ for msg in recent_messages:
 
 **没有端到端的验证管道**：\`FactExtractor\` 和 \`compress_message()\` 各自独立运行。前者抽取事实做去重和冲突检测，后者压缩消息做 Token 节省——它们互相不知道对方的存在。如果压缩结果中出现了与已有事实矛盾的信息，系统不会自动发现。理想情况下，压缩管线应该在上游注入事实列表作为约束（类似 \`FactExtractor\` 的已有事实列表注入），在产出结果后自动与交叉验证。
 
-**单次压缩的不可审计性**：\`compress_message()\` 返回的审计信息（\`api_trace\`）包含延迟和时间信息，但不包含「哪些关键词被保留、哪些被丢弃」。如果没有这些细粒度信息，事后审计一条压缩结果是否忠实的唯一办法是——人工比对压缩和原文。Token 油表上显示的「压缩为你节省了 X tokens」只能告诉你省了多少，不能告诉你省掉的是什么。
+**单次压缩的不可审计性**：\`compress_message()\` 返回的审计信息（\`api_trace\`）包含延迟和时间信息，但不包含「哪些关键词被保留、哪些被丢弃」。如果没有这些细粒度信息，事后审计一条压缩结果是否忠实的唯一办法是——人工比对压缩和原文。Token 油表上显示的「压缩为你节省了 X Tokens」只能告诉你省了多少，不能告诉你省掉的是什么。
 
 **temperature=0.3 的静态配置**：当前是硬编码的。不同场景可能需要不同的 temperature——对事实密集的对话（用户说了很多具体数据），应该使用更低的 temperature（甚至 0.1）；对叙述性强的内容（用户讲了一个故事），略高一点的 temperature 能保留更多的情感色彩。静态 temperature 没有办法根据内容类型自动适应。
 
 ### 研究前沿
 
-**Constrained Decoding（受控解码）**：在 LLM 生成时直接约束输出只能包含原文中出现的词语或概念。这是「反幻觉」的终极形式——不是在生成后检查，而是从根本上不允许生成原文中没有的内容。当前的研究路线有两条：一种是前缀约束（Prefix-Constrained Decoding），LLM 每一步只能从原文词语中选择下一个 token；另一种是逻辑约束（Logical Constraint Decoding），要求 LLM 输出满足某个逻辑公式（压缩结果中的事实必须是原文事实的子集）。受控解码的代价是生成速度会显著下降——约束搜索空间比自由解码小但搜索本身有时间成本。
+**Constrained Decoding（受控解码）**：在 LLM 生成时直接约束输出只能包含原文中出现的词语或概念。这是「反幻觉」的终极形式——不是在生成后检查，而是从根本上不允许生成原文中没有的内容。当前的研究路线有两条：一种是前缀约束（Prefix-Constrained Decoding），LLM 每一步只能从原文词语中选择下一个 Token；另一种是逻辑约束（Logical Constraint Decoding），要求 LLM 输出满足某个逻辑公式（压缩结果中的事实必须是原文事实的子集）。受控解码的代价是生成速度会显著下降——约束搜索空间比自由解码小但搜索本身有时间成本。
 
 **信息论保真度评分（Information-theoretic Fidelity Score）**：能否用一个自动化指标来衡量压缩结果的信息保真度？当前的研究方向是互信息（Mutual Information）——压缩结果和原文之间的互信息越高，说明压缩越忠实。另一个方向是问题生成验证（QG-based Verification）——从压缩结果中自动生成一组问题，然后尝试在原文中回答这些问题。回答正确率越高，保真度越高。GlassCortex 未来可以考虑在前端的 Lab 面板中增加「压缩保真度评分」——每次压缩后自动化计算并展示。
 

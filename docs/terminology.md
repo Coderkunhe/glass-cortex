@@ -4,7 +4,7 @@
 > **标准叫法原则**：中文为主 + 首次英文括号（用户 2026-12-13 sign-off）。
 > **英文括号规则**（2026-12-13 用户确认）：每个章节内该术语**首次出现**时标注英文原文「固化（consolidation）」，同章后续只用中文。
 > **计数口径**：下表「变体分布」为 `grep` 匹配**行数**（含派生词，如 `token` 匹配 `tokens`/`token_ledger`），是分布指标而非精确词频。精确替换须在统一批逐处判断上下文。
-> **最后更新**：2026-12-13（Phase 66 Batch 158）
+> **最后更新**：2026-12-13（Phase 66 Batch 159）
 
 ---
 
@@ -60,7 +60,7 @@
 
 → B157 已统一：ch2 52 行英文 triple 中 50 处为代码符号（`Triple` 类名 + `triple`/`triples`/`ex_triple`/`existing_triples` 变量 + `Triple.from_content()`/`Triple.predicate_key`/`_parse_triples()`/`_dedup_and_store()` 方法/函数名），保留原样；正文英文词仅 1 处（q2.2「每个 triple」→「每个三元组」）+ 首次英文括号标注（q2.1「事实三元组（triple）」）。代码符号保留规则与 #1 固化一致。
 
-**3. Token 大小写** — 标准：Token（首字母大写）
+**3. Token 大小写** — 标准：Token（首字母大写）✅ B159 已统一
 | 章 | Token | token |
 |:--:|:--:|:--:|
 | ch1 | 42 | 210 |
@@ -71,7 +71,7 @@
 | ch7 | 26 | 25 |
 | ch8 | 5 | 46 |
 
-→ 大小写全章混用，小写占多数。统一为「Token」。⚠️ 小写 `token` 多为派生词（`tokens`/`token_ledger`），须逐处判断：代码符号名（`token_ledger`）保留原样，正文术语统一 Token。
+→ B159 已统一（脚本批量 733 处）：正文独立 token 682 + tokens 51 → Token/Tokens。代码符号保留 379 处（`token_ledger` 等 69 + `prompt_tokens` 等 310）。脚注 ID `[^token-est]` 保留小写。
 
 **4. 计划 / 规划** — 标准：计划（plan）/ 规划（planning），语义区分见 §三
 | 章 | 计划 | 规划 | plan |

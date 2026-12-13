@@ -1,6 +1,6 @@
 # 交接断点板（Handoff Board）
 
-> 最后更新: 2026-12-13 (Phase 66 B158 召回统一)
+> 最后更新: 2026-12-13 (Phase 66 B159 Token 大小写)
 > **规则**：每批 commit 前更新本文件「当前断点」段。新会话首条读本文件即知断点，**无需再记接头暗号**。
 > 快速查看：`make handoff` 打印当前断点段。`make check-docs` 基线会自动浮出 `🔖 当前断点` 行（SessionStart hook 每次重启都跑 → 重启即见，无需记暗号），并在断点板落后于需求日志时告警。
 
@@ -8,18 +8,18 @@
 
 ## 🔖 当前断点（下一步直接做这个）
 
-**Phase 66 Batch 158 — 召回统一已闭环 ✅** — 8 内容文件 33 处替换（8 首次括号「召回（recall）」+ 25 正文英文 recall/recalled →「召回」）。246 行英文 recall 中 213 处代码符号保留，RAGAS Context Recall 保留。tsc 0 · eslint 0 · content-integrity 16 · vitest 1865。
+**Phase 66 Batch 159 — Token 大小写统一已闭环 ✅** — 7 内容文件 733 处脚本批量替换（正文 token 682 + tokens 51 → Token/Tokens），代码符号 379 处保留，脚注 ID 2 处保留。tsc 0 · eslint 0 · content-integrity 16 · vitest 1865。
 
-**下一步（Phase 66 Batch 159 — Token 大小写 · 🔴 第一梯队）**：
-1. **统一「Token」**：token → Token（首字母大写）。代码符号（`token_ledger` 等）保留，逐处判断。
+**下一步（Phase 66 Batch 160 — 计划/规划 · 🔴 第一梯队收尾）**：
+1. **统一「计划/规划」**：plan → 计划、planning → 规划（语义区分，见 terminology.md §三）。代码符号（`planner`/`plan.py` 等）保留。
 2. **验证**：content-integrity + vitest + make check-docs。
-3. **后续**：B160 计划规划（最复杂，区分 plan/planning）。
+3. **L5 门禁**：B159 提交后累积 1/2，**B160 提交前须先 L5 拉通**。
 
-- **L5 拉通**：B158 提交前 checkpoint 已复位、累积 0；B159 后触发拉通。
-- **Q2 剩余**：Q2-2 答案↔`src/` 实现对照 · Q2-3 外部事实校验。
+- **Q2 剩余**：B160 计划规划是 🔴 第一梯队最后一项；Q2-2 答案↔`src/` 实现对照 · Q2-3 外部事实校验。
 
 ## 📌 上一步完成
 
+- **Phase 66 Batch 159** — Token 大小写统一（Q2-1 🔴 第四项）。7 内容文件 733 处脚本批量替换（token 682 + tokens 51 → Token/Tokens），代码符号 379 处 + 脚注 ID 2 处保留。
 - **Phase 66 Batch 158** — 召回统一（Q2-1 🔴 第三项）。8 内容文件 33 处替换：8 首次括号「召回（recall）」+ 25 正文英文 recall/recalled →「召回」。213 处代码符号保留 + RAGAS Context Recall 保留。
 - **Phase 66 B156→B157 L5 拉通** — 对抗审查修复 2 处同章英文括号标注 + 文档定位修正（q2.8→q2.2）。checkpoint 复位。
 - **Phase 66 Batch 157** — 三元组统一（Q2-1 🔴 第二项）。ch2.ts 2 处替换：首次英文括号「事实三元组（triple）」+ 正文「每个 triple」→「每个三元组」（q2.2）。全量映射发现 52 行英文 triple 中 50 处为代码符号（`Triple` 类名 + `triple` 变量），保留原样。

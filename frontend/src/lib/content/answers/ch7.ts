@@ -110,7 +110,7 @@ class ApiTrace:
 | 开发者 | ProcessDrawer · OnionPanel L2-L3 · Sidebar | 完整所有字段 + extras | 表格 + 代码块 |
 | 研究者 | Lab 面板 · Mermaid 图 · 文档 | 聚合统计 + 实验对比 | 图表 + 对比参数 |
 
-这种架构的关键在于：**不因为视角不同而复制数据**。同一条 \`ApiTrace\`，Chat 页渲染为 TokenCostBadge 的「≈¥0.03 · 465 token」，Lab 页渲染为 TokenDashboardPanel 的柱状图——展现形式不同，数据来源相同。
+这种架构的关键在于：**不因为视角不同而复制数据**。同一条 \`ApiTrace\`，Chat 页渲染为 TokenCostBadge 的「≈¥0.03 · 465 Token」，Lab 页渲染为 TokenDashboardPanel 的柱状图——展现形式不同，数据来源相同。
 
 ### 跨页视角切换：labLinks 机制
 
@@ -186,7 +186,7 @@ GlassCortex 犯过同样的错误。早期版本的 SessionHarvest 组件直接�
 
 | 场景 | 数据示例 | 需要叙事？ | 理由 |
 |------|---------|:---------:|------|
-| Token 使用量 | \`4,682 tokens\` | ❌ 不需要 | 数字本身有意义，越大越贵，没有歧义 |
+| Token 使用量 | \`4,682 Tokens\` | ❌ 不需要 | 数字本身有意义，越大越贵，没有歧义 |
 | 缓存命中率 | \`47%\` | ✅ 需要 | 47% 是好是坏取决于业务场景——低延迟应用可接受，高召回应用不可接受 |
 | 响应延迟 | \`1.2s\` | ⚠️ 边界 | 1.2s 对聊天场景正常，对搜索场景偏慢——需要场景标签而非叙事 |
 | 置信度 | \`0.85\` | ✅ 需要 | 0.85 是什么级别？比 0.5 高但比 0.95 低——没有比较基准的数字是噪音 |
@@ -197,7 +197,7 @@ GlassCortex 犯过同样的错误。早期版本的 SessionHarvest 组件直接�
 
 有意思的是，有时候**数据自己就是叙事**。纯数字布局在 UI 上有一种「仪器的诚实感」——像飞行员面前的仪表盘，给你的是原始读数，不修饰不解释。这种风格天然传递一种信号：「我们在给你看最原始的东西，没有加工」。
 
-这就是为什么 GlassCortex 的 NutritionLabel（营养标签）选择了类 FDA 的纯数据风格——每个分区精确到 token 个数，没有颜色、没有 emoji、没有叙事。因为它面向的是一种**审计检查**的场景——用户需要精确数字来做自己的判断，不是被引导的结论。这种场景下，叙事反而是干扰。
+这就是为什么 GlassCortex 的 NutritionLabel（营养标签）选择了类 FDA 的纯数据风格——每个分区精确到 Token 个数，没有颜色、没有 emoji、没有叙事。因为它面向的是一种**审计检查**的场景——用户需要精确数字来做自己的判断，不是被引导的结论。这种场景下，叙事反而是干扰。
 
 两个模式在系统中共存：
 
@@ -209,7 +209,7 @@ graph TD
     N --> N1["ContextHealthBadge"]
     N1 --> N1A["83% · 🟡 偏高<br/>一句话说明趋势和含义"]
     N --> N2["TokenCostBadge"]
-    N2 --> N2A["≈¥0.03 · 465 token<br/>金额 + 数量二元叙事"]
+    N2 --> N2A["≈¥0.03 · 465 Token<br/>金额 + 数量二元叙事"]
     N --> N3["SessionTokenGauge"]
     N3 --> N3A["油表隐喻<br/>绿→黄→红三段警示"]
     Q -->|"核实——<br/>我要精确数字"| R["🔢 原始模式"]
@@ -254,9 +254,9 @@ const HEALTH_MAP = {
 
 早期版本（Phase 29 Batch 174 之前的 ContextBar 原型）走过另一个极端——每个数字旁边都有一段解释。结果是面板膨胀一倍、垂直空间翻倍、用户学会自动忽略那半段话。
 
-更隐蔽的问题是：**叙事需要维护**。当缓存统计口径改变（从「请求次数命中率」改为「token 量命中率」），叙事文案必须同步更新。如果出现「数字说 47%，文案说偏低」，但实际 47% 在新口径下已经是正常值——叙事就变成了错误信息，比没有叙事更糟糕。
+更隐蔽的问题是：**叙事需要维护**。当缓存统计口径改变（从「请求次数命中率」改为「Token 量命中率」），叙事文案必须同步更新。如果出现「数字说 47%，文案说偏低」，但实际 47% 在新口径下已经是正常值——叙事就变成了错误信息，比没有叙事更糟糕。
 
-教训：不是每个数字都需要叙事。叙事适用于**带基准判断的数值**和**非直观的指标**。对于自解释的计数器（消息数、时长）、技术参数（ms、tokens），不加叙事是更好的选择——加叙事反而让人困惑「为什么这里需要解释」。
+教训：不是每个数字都需要叙事。叙事适用于**带基准判断的数值**和**非直观的指标**。对于自解释的计数器（消息数、时长）、技术参数（ms、Tokens），不加叙事是更好的选择——加叙事反而让人困惑「为什么这里需要解释」。
 
 > 置信度：0.92`,
     l3: `### 行业对标
@@ -325,7 +325,7 @@ const HEALTH_MAP = {
 |------|-----------|---------|
 | 👤 终端用户 | ChatMessage: 「我记得你之前说过喜欢黑猫🐱」 | 系统理解了我的偏好 |
 | 🔧 开发者 | ChatMessage 下方 \`context_meta\`：\`recall: 2 items, 0.03¢\` | 召回开销是否在预算内 |
-| 🔬 研究者 | Lab→graph Tab：Token 瀑布图——召回部分在整体 token 消耗中的占比 | 召回开销占比是否合理？是否有优化空间？ |
+| 🔬 研究者 | Lab→graph Tab：Token 瀑布图——召回部分在整体 Token 消耗中的占比 | 召回开销占比是否合理？是否有优化空间？ |
 
 ### 对照表的本质
 
@@ -379,7 +379,7 @@ class RecallItem(BaseModel):
 // 取: 完整 RecallItem + tracing 元数据
 <KVRow label="FAISS" value={\`top_k=\${params.top_k}, sim=\${item.similarity}\`} />
 <KVRow label="MMR" value={\`λ=\${mmrLambda}, candidates \${count}\`} />
-<KVRow label="Cost" value={\`\${cost} tokens · ≈\${costInCents}¢\`} />
+<KVRow label="Cost" value={\`\${cost} Tokens · ≈\${costInCents}¢\`} />
 
 // 3. LabPage 面板 — 研究者视角
 // 取: 多条管线对比 → 图表
@@ -477,9 +477,9 @@ GlassCortex 设计了四类「窗帘」——这不是技术缺陷，是刻意�
 
 **不暴露**：Token 的逐级分解（subword 分片）、注意力权重分布、tokenizer 词汇表查找过程。
 
-**为什么**：透明化的目标是**帮助理解**，不是**展示复杂度**。如果暴露的信息超过了用户的认知负荷，它就从「透明」变成了「炫技」。一个 Token 透镜告诉用户「整个回复用了 465 个 token」就够了——不需要展示「其中 'hello' 占 1 个 token、'world' 占 1 个 token、'!' 又占 1 个 token……」
+**为什么**：透明化的目标是**帮助理解**，不是**展示复杂度**。如果暴露的信息超过了用户的认知负荷，它就从「透明」变成了「炫技」。一个 Token 透镜告诉用户「整个回复用了 465 个 Token」就够了——不需要展示「其中 'hello' 占 1 个 Token、'world' 占 1 个 Token、'!' 又占 1 个 Token……」
 
-**GlassCortex 的做法**：TokenCostBadge 展示聚合的「≈¥0.03 · 465 token」，不展示每个词的 token 分片。想看更细的？去 Lab 页的 TokenDashboardPanel——但那是「主动探索」不是「被动展示」。
+**GlassCortex 的做法**：TokenCostBadge 展示聚合的「≈¥0.03 · 465 Token」，不展示每个词的 Token 分片。想看更细的？去 Lab 页的 TokenDashboardPanel——但那是「主动探索」不是「被动展示」。
 
 ### 窗帘决策框架
 
@@ -547,12 +547,12 @@ ProcessDrawer（开发者视角）是默认**折叠**的——用户必须主动
 
 #### 第三层：聚合隔离（信息降级）
 
-TokenDashboardPanel 展示的是**聚合值**（每条调用点的总 token），不展示 TokenLedger 中每个 \`record_chat_call\` / \`record_intent_classification\` 的逐条记录。用户看到的是「意图分类：152 token」，不是 3 次调用的分别 58 + 62 + 32 token。
+TokenDashboardPanel 展示的是**聚合值**（每条调用点的总 Token），不展示 TokenLedger 中每个 \`record_chat_call\` / \`record_intent_classification\` 的逐条记录。用户看到的是「意图分类：152 Token」，不是 3 次调用的分别 58 + 62 + 32 Token。
 
 \`\`\`typescript
 // TokenLedger 的 call_point 聚合（token_ledger.py）
 def summary(self) -> dict:
-    // 返回按 call_point 聚合的 token 用量
+    // 返回按 call_point 聚合的 Token 用量
     // 不返回每条记录的逐条明细
     ...
 
@@ -561,7 +561,7 @@ def summary(self) -> dict:
 // 没有每个桶内部的子调用分布
 \`\`\`
 
-适用于帮助窗帘——用户知道「意图分类花了 152 token」就够了，不需要知道每次调用的各自分布。
+适用于帮助窗帘——用户知道「意图分类花了 152 Token」就够了，不需要知道每次调用的各自分布。
 
 ### 窗帘不是缺陷，是设计
 
@@ -574,7 +574,7 @@ def summary(self) -> dict:
 
 - **Apple Human Interface Guidelines**「错误信息的层级」：系统级错误不展示技术细节（「网络连接不可用」），开发级错误在调试模式展示。开发者可以通过配置描述文件（Configuration Profile）开启更详细的日志级别——把决定权交给系统管理员，而不是每个用户。
 - **Stripe API** 的错误响应设计：生产环境返回 \`card_declined\`（通用错误码），不返回为什么被拒的具体原因（风控规则细节）。只有商户通过 Stripe Dashboard 才能看到更详细的失败原因——这是最成熟的「角色隔离窗帘」实践。
-- **GitHub Copilot** 的透明策略：用户看到的是「Copilot 正在思考…」的简单状态。当模型推理失败时，显示的是「Copilot 遇到了问题。请稍后再试。」——没有 token 消耗数据、没有模型选择依据、没有回复被截断的原因。这是一种极端的窗帘策略——什么有价值的信息都没给。
+- **GitHub Copilot** 的透明策略：用户看到的是「Copilot 正在思考…」的简单状态。当模型推理失败时，显示的是「Copilot 遇到了问题。请稍后再试。」——没有 Token 消耗数据、没有模型选择依据、没有回复被截断的原因。这是一种极端的窗帘策略——什么有价值的信息都没给。
 
 ### 未解决的问题
 
@@ -633,7 +633,7 @@ ChatMessage 在 q7.1 中展示了三种视角的切换——终端用户的 L0 �
 | 组件 | L0 | L1 | L2-L3 | 设计理由 |
 |------|:--:|:--:|:-----:|---------|
 | TokenCostBadge | ¥0.03 标签 | 悬浮 tooltip 含 call_point 明细 | ❌ | 价格信息不需要实验级深度 |
-| SessionTokenGauge | 会话总 token 油表 | 分桶统计（chat/intent/extract） | ❌ | 实时概览不求全量分解 |
+| SessionTokenGauge | 会话总 Token 油表 | 分桶统计（chat/intent/extract） | ❌ | 实时概览不求全量分解 |
 | ContextHealthBadge | 健康状态色块 | 缓存命中率百分比 | ❌ | 状态通知追求瞬时理解 |
 | NutritionLabel | 数字矩阵四格 | tooltip 解释每个指标含义 | ❌ | 纯数据面板，L1 已完整叙述 |
 
@@ -701,7 +701,7 @@ Phase 49 Batch 3 跨章关联完成后，可以制作完整的组件层数清单
 | ProcessDrawer | 时序图 + 状态摘要 | Section 1-4（时间/参数/解析/规划） | Section 5（系统提示词） | Lab 路由（实验对比） | Phase 35 B1-B4 |
 | ChatMessage | 消息气泡本体 | context_meta（召回记忆摘要） | ContextualLens（流水线明细） | — | Phase 42 B2 |
 | ContextualLens | 透镜图标 + 来源简述 | SQL × FAISS × MMR 三段标签 | 调用链耗时 + 参数值 | — | Phase 35 B1 |
-| TokenCostBadge | 金额 + token 数 | 悬浮 tooltip（call_point 聚合） | — | — | Phase 38 B6 |
+| TokenCostBadge | 金额 + Token 数 | 悬浮 tooltip（call_point 聚合） | — | — | Phase 38 B6 |
 | SessionTokenGauge | 仪表盘主体 | 分桶统计（chat / intent / extract） | — | — | Phase 38 B6 |
 | ContextHealthBadge | 状态色块（正常/偏高/严重） | tooltip 命中率百分比 | — | — | Phase 31 |
 | NutritionLabel | 四格数字矩阵 | tooltip 指标含义解释 | — | — | Phase 31 |
@@ -1025,13 +1025,13 @@ ProcessDrawer 的「工具调用决策链」分节，每个工具一张卡片：
 ### 未解决的问题
 
 1. **工具选择的归属**：规划层（PlanGenerator）还是执行层（ChatEngine）做工具选择？q3.7 的结论是「当前规划层不做、ChatEngine 层做」，但规划 DAG 与工具调用仍未对齐——「知道做什么」和「知道用什么做」之间存在裂缝。
-2. **工具 schema 的 token 成本**：一旦 schema 注入请求，工具定义会成为 token 预算大户（q4.3 的 tools 分区）——一个 MCP server 的 schema 可能 500-2000 token，多工具场景下需要「只列调用到的工具」的精简策略。
+2. **工具 schema 的 Token 成本**：一旦 schema 注入请求，工具定义会成为 Token 预算大户（q4.3 的 tools 分区）——一个 MCP server 的 schema 可能 500-2000 Token，多工具场景下需要「只列调用到的工具」的精简策略。
 3. **工具调用历史的学习**：q2.15 提出「这个工具上次对这个类型的问题效果如何」——工具调用的成败应该回流到记忆，指导后续工具选择。当前工具调用决策链只记录「调用 + 命中」，不记录「调用效果是否好」。
 
 > 🟢 置信度: 0.80`,
     crossChapterConnections: [
       { questionId: "q3.7", type: "extension", relationship: "工具选择的归属——规划层 vs 执行层。q3.7 讲「规划层不做工具选择」，q7.7 讲「工具层已交付注册表 + 调用」，两者共同构成「知道做什么」与「知道用什么做」的分层" },
-      { questionId: "q4.3", type: "application", relationship: "工具 schema 一旦注入 LLM 请求，就落入 q4.3 的 tools 分区——工具定义从 0 变成 token 预算大户，需要精简策略" },
+      { questionId: "q4.3", type: "application", relationship: "工具 schema 一旦注入 LLM 请求，就落入 q4.3 的 tools 分区——工具定义从 0 变成 Token 预算大户，需要精简策略" },
       { questionId: "q5.6", type: "extension", relationship: "tool_calls 决策链是全链路追踪（q5.6）的一环——工具调用事件与意图分类、召回、生成排在同一条时间线上" },
     ],
   },

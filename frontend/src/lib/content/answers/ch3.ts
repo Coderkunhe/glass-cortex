@@ -40,7 +40,7 @@ export const CH3_ANSWERS: Answer[] = [
 **把定义好的意图体系写成 prompt，让 LLM 自己判断。** 这就是 GlassCortex 的做法——在 \`src/planner.py\` 中，\`PlannerEngine._classify_via_api()\` 方法将一个精心设计的系统提示词发给 DeepSeek，提示词中列出了 5 种意图的定义、示例和边界说明。LLM 返回一个 JSON：\`{"category":"提问","confidence":0.95,"rationale":"用户询问事实性知识"}\`。
 
 - **优点**：最灵活。意图体系变了？改 prompt 就行，不需要重新标注数据。能处理复杂的、模棱两可的消息——LLM 对自然语言的理解远强于任何浅层分类器。还能同时给出置信度和判断依据（rationale），这对透明化至关重要——用户点击意图标签可以看到「AI 为什么觉得我在提问」。
-- **缺点**：贵——每次意图识别都是一次 LLM API 调用，消耗 token。慢——网络往返 + 模型推理，延迟通常在 200-800ms。**而且 LLM 自己也会出错**——prompt 里写的 5 类它可能输出第 6 类，JSON 格式可能不合法，confidence 可能乱填。
+- **缺点**：贵——每次意图识别都是一次 LLM API 调用，消耗 Token。慢——网络往返 + 模型推理，延迟通常在 200-800ms。**而且 LLM 自己也会出错**——prompt 里写的 5 类它可能输出第 6 类，JSON 格式可能不合法，confidence 可能乱填。
 
 ### GlassCortex 的设计：LLM 分类 + 三层容错
 
@@ -119,7 +119,7 @@ IntentResult(category, confidence, rationale)  # frozen dataclass
 | 准确率（常见表达） | 低（覆盖面窄） | 中-高（训练数据内） | 高 |
 | 准确率（罕见表达） | 极低 | 低（OOD 盲区） | 中-高 |
 | 延迟 | <1ms | 1-10ms | 200-800ms |
-| 单次成本 | 零 | 零（推理时） | ~0.1-0.5 token（分类专用） |
+| 单次成本 | 零 | 零（推理时） | ~0.1-0.5 Token（分类专用） |
 | 维护成本 | 高（规则爆炸） | 中（重新标注） | 低（改 prompt） |
 | 可解释性 | 最高（匹配到哪个词） | 低（黑盒） | 高（LLM 输出 rationale） |
 | 意图体系演化 | 改规则，容易出错 | 重新标注+训练 | 改 prompt 即可 |
@@ -251,7 +251,7 @@ GlassCortex 的提示词包含两大部分（见 \`src/planner/intent.py\` 的 \
 
 **只有两条消息**：system（提示词）+ user（用户原文）。没有对话历史、没有检索结果——意图分类是对话管线的第一站，在召回（recall）记忆和工具调用之前。
 
-调用参数：\`model=settings.llm_model\`、\`max_tokens=settings.planner_max_tokens\`、\`temperature=settings.planner_temperature\`。每次调用完成后，如果有 TokenLedger 注入，自动记录 prompt/completion tokens 用于成本追踪。
+调用参数：\`model=settings.llm_model\`、\`max_tokens=settings.planner_max_tokens\`、\`temperature=settings.planner_temperature\`。每次调用完成后，如果有 TokenLedger 注入，自动记录 prompt/completion Tokens 用于成本追踪。
 
 > **为什么只发两条消息？**意图分类不需要对话历史——「帮我写邮件」无论在第几轮发出，要判断的只是这句话本身的意图。混入历史反而引入噪音（上一条消息是「今天天气不错」→ 系统纠偏说「帮我写邮件」→ 可能误判为闲聊的延续）。
 
@@ -294,7 +294,7 @@ Frontend ProcessDrawer 中的 IntentResultCard 渲染这三个字段。
 具体来说：
 - LLM 在输出 JSON 时，同时判断"这是什么意图"和"我有多确定"——这是同一个推理步骤的两个输出，不是先列 5 个分数再选最高的
 - \`confidence\` 值范围 0.0~1.0，输出端做 clamp 确保不越界
-- 技术本质：\`confidence\` 是 LLM 输出的一个 token 序列被解析为浮点数，**不是经过 softmax 的概率**——所以不同 LLM 的置信度分布不同，不能跨模型比较
+- 技术本质：\`confidence\` 是 LLM 输出的一个 Token 序列被解析为浮点数，**不是经过 softmax 的概率**——所以不同 LLM 的置信度分布不同，不能跨模型比较
 - **不存在「评分相同」的场景**：因为 LLM 不输出 5 个意图各自的分数，只输出一个分类。没有排名 = 没有同分问题
 
 > **理解偏差预警**：很多读者会联想到「分类器输出概率向量 → softmax → argmax」的模式。LLM 意图分类不一样——它不是对预定义类别逐个打分，而是用自然语言推理一次性判断。你可以认为 LLM 内部隐式做了评分排行，但对外暴露的 API 只输出了最终胜者和自评置信度。
@@ -506,7 +506,7 @@ def _parse_intent(raw: str) -> tuple[IntentResult, str | None]:
 
 ### 5. Token 成本追踪
 
-每次 intent 分类调用的 token 消耗通过 \`TokenLedger\` 记录：
+每次 intent 分类调用的 Token 消耗通过 \`TokenLedger\` 记录：
 
 \`\`\`python
 if self._ledger is not None and response.usage is not None:
@@ -517,7 +517,7 @@ if self._ledger is not None and response.usage is not None:
     )
 \`\`\`
 
-意图识别通常只需要 200-500 tokens（system prompt ~150 tokens + user message + 响应），但一次对话可能调用多次（重规划/反思）。TokenLedger 按阶段分类统计，确保在 Token 透明化面板中可以看到"planner"阶段的累计消耗。
+意图识别通常只需要 200-500 Tokens（system prompt ~150 Tokens + user message + 响应），但一次对话可能调用多次（重规划/反思）。TokenLedger 按阶段分类统计，确保在 Token 透明化面板中可以看到"planner"阶段的累计消耗。
 
 > 注：以上代码节选自 \`src/planner/intent.py\`，为简化移除了类型注释和部分日志细节。完整实现约 200 行。`,
     l3: `### 1. 当前局限
@@ -548,7 +548,7 @@ GlassCortex 当前不走这条路线的原因：单层 5 分类已经覆盖了 9
 
 当前分类只用当前消息（user_msg），不参考历史。改进方向：注入前 1-2 轮对话上下文作为辅助信号。一条消息"那第二个呢"单独看无法分类——可以是提问的延续，也可以是对某条回复的澄清追问。但如果前文是"三种方法分别是..."，那这句显然是提问（追问第二种方法）；如果前文是"我刚才说的哪里不对？"，那这句是澄清。
 
-不过，引入上下文的代价是 prompt 变长、token 成本增加、并且"历史上下文影响分类"本身也需要透明化——ProcessDrawer 需要展示"因为前一条是 X，所以这条被视为 Y"。这些开销在当前阶段可能不值得。
+不过，引入上下文的代价是 prompt 变长、Token 成本增加、并且"历史上下文影响分类"本身也需要透明化——ProcessDrawer 需要展示"因为前一条是 X，所以这条被视为 Y"。这些开销在当前阶段可能不值得。
 
 ### 5. 与 ReplanDetector 的联动
 
@@ -556,7 +556,7 @@ GlassCortex 当前不走这条路线的原因：单层 5 分类已经覆盖了 9
     labLinks: [{ tab: "context", label: "意图测试面板" }],
     crossChapterConnections: [
       { questionId: "q1.8", type: "prerequisite", relationship: "上下文组装策略决定了分类 prompt 中包含哪些辅助信息，影响意图分类的准确率" },
-      { questionId: "q4.1", type: "application", relationship: "每次 intent_classify 调用都消耗 token（~200 tokens 含 prompt），TokenLedger 记录每次调用开销" },
+      { questionId: "q4.1", type: "application", relationship: "每次 intent_classify 调用都消耗 Token（~200 Tokens 含 prompt），TokenLedger 记录每次调用开销" },
       { questionId: "q2.12", type: "parallel", relationship: "用户画像（Ch2）与意图识别（Ch3）都是输入信号——画像辅助判断'这个用户通常想做什么'，分类判断'这条消息想做什么'" },
     ],
   },
@@ -739,7 +739,7 @@ _CONFIDENCE_MAX = 1.0
 
 **最简单的做法：预定义任务模板 → 匹配触发条件 → 实例化执行。** 比如检测到"写邮件"→ 加载邮件模板（收件人确认 → 主题确认 → 正文生成 → 发送确认），按固定顺序执行。
 
-- **优点**：零延迟、零 token 成本、行为完全可预测。调试极其友好——你永远知道为什么系统走了这几步，因为模板是人工写死的。
+- **优点**：零延迟、零 Token 成本、行为完全可预测。调试极其友好——你永远知道为什么系统走了这几步，因为模板是人工写死的。
 - **缺点**：覆盖面极窄。每个新任务类型需要人工编写模板。"帮我写邮件"和"帮我把上周的会议纪要整理成邮件发给老板"是同一个意图（写邮件），但后者需要先检索上周纪要→再整理→再写邮件，模板无法灵活组合。更致命的是，**模板数量爆炸**——20 个模板看起来还好，200 个模板的维护成本已经超过重写整个系统。
 
 > **笔记**：规则模板在垂直领域（客服、工单系统）仍然大量使用。当任务类型可控且变更频率低时，这是最高效的方案。但通用 AI 助手的任务空间是开放的——用户可能提任何需求——模板路线注定不够用。
@@ -806,7 +806,7 @@ graph TD
 |------|---------|------------|----------|
 | 灵活度 | 极低（仅覆盖预定义模板） | 中（方法库内可组合） | 高（任意需求可尝试分解） |
 | 延迟 | <1ms | 1-50ms（方法匹配+递归分解） | 500-1500ms（API 调用） |
-| 单次成本 | 零 | 零（推理时） | ~0.3-1 token（规划专用 prompt） |
+| 单次成本 | 零 | 零（推理时） | ~0.3-1 Token（规划专用 prompt） |
 | 可验证性 | 最高（模板逻辑透明） | 高（分解路径可审计） | 中（需依赖 JSON schema + 回退解析） |
 | 维护成本 | 高（模板数量爆炸） | 高（方法库冷启动+迁移） | 低（改 prompt 即可） |
 | 适合场景 | 固定流程、垂直领域 | 领域知识丰富、需审计 | 开放域、灵活多变 |
@@ -906,8 +906,8 @@ Phase 37 后续批次已全部交付：
     labLinks: [{ tab: "context", label: "重规划对比面板" }],
     crossChapterConnections: [
       { questionId: "q1.2", type: "application", relationship: "上下文窗口溢出（Ch1）影响规划方式选择——溢出环境下需要更短更轻量的规划，反之可以更细致更全面" },
-      { questionId: "q4.2", type: "parallel", relationship: "规划手段的选择本质上是在 token 预算内做成本收益优化，与上下文窗口经济学的权衡逻辑一致" },
-      { questionId: "q5.3", type: "application", relationship: "Ch3↔Ch4 交互的核心——不同规划手段（ReAct/Plan+Execute/ReWOO）的 token 消耗差异巨大" },
+      { questionId: "q4.2", type: "parallel", relationship: "规划手段的选择本质上是在 Token 预算内做成本收益优化，与上下文窗口经济学的权衡逻辑一致" },
+      { questionId: "q5.3", type: "application", relationship: "Ch3↔Ch4 交互的核心——不同规划手段（ReAct/Plan+Execute/ReWOO）的 Token 消耗差异巨大" },
     ],
   },
   {
@@ -1106,18 +1106,18 @@ def _parse_plan(raw: str) -> tuple[PlanResult, str | None]:
 
 ### Token 消耗拆解
 
-一次 PlanGenerator 调用 = prompt tokens + completion tokens：
+一次 PlanGenerator 调用 = prompt Tokens + completion Tokens：
 
-- **prompt tokens**：system prompt（~200 tokens）+ user_msg（可变，通常 20-100 tokens）→ 总计 ~220-300 tokens
-- **completion tokens**：JSON subtasks（30-80 tokens per subtask）+ rationale（~20 tokens）→ 总计 ~50-256 tokens
-- **单次规划总消耗**：~300-550 tokens
+- **prompt Tokens**：system prompt（~200 Tokens）+ user_msg（可变，通常 20-100 Tokens）→ 总计 ~220-300 Tokens
+- **completion Tokens**：JSON subtasks（30-80 Tokens per subtask）+ rationale（~20 Tokens）→ 总计 ~50-256 Tokens
+- **单次规划总消耗**：~300-550 Tokens
 
-对比意图分类（~80-150 tokens），规划的成本显著更高——这就是为什么 \`plan_generation_enabled\` 开关存在：在不需要透明化展示的场景（如批量测试），关闭规划可以节省 ~70% 的 Planner 成本。
+对比意图分类（~80-150 Tokens），规划的成本显著更高——这就是为什么 \`plan_generation_enabled\` 开关存在：在不需要透明化展示的场景（如批量测试），关闭规划可以节省 ~70% 的 Planner 成本。
 
 > 置信度：0.91`,
     l3: `### 当前行业实践
 
-- **Anthropic's Extended Thinking**：Claude 的扩展思考机制——模型在给出最终答案前进行内部推理（类似"先想清楚再说"）。这本质上是把任务规划内化到了模型的推理过程中——用户看不到中间步骤，但模型的输出质量因"想清楚再写"而提升。GlassCortex 的路线相反——把规划外化展示给用户（透明化），牺牲了一些 token 成本换取了可解释性。
+- **Anthropic's Extended Thinking**：Claude 的扩展思考机制——模型在给出最终答案前进行内部推理（类似"先想清楚再说"）。这本质上是把任务规划内化到了模型的推理过程中——用户看不到中间步骤，但模型的输出质量因"想清楚再写"而提升。GlassCortex 的路线相反——把规划外化展示给用户（透明化），牺牲了一些 Token 成本换取了可解释性。
 - **OpenAI o1 / o3**：推理模型通过 chain-of-thought 内部推理实现隐式规划——与 Claude Extended Thinking 类似的思路，但推理轨迹更长更结构化。关键区别：o1 的推理过程用户看不到（只显示摘要），GlassCortex 的规划过程用户全可见（ProcessDrawer DAG）。
 - **ReAct (Reasoning + Acting)**：Google DeepMind 提出的经典 Agent 范式——交替进行"思考→行动→观察"循环。任务规划被嵌入到这个循环中而非独立完成——每次行动后根据观察结果决定下一步，而非一次性生成完整计划。
 
@@ -1125,7 +1125,7 @@ def _parse_plan(raw: str) -> tuple[PlanResult, str | None]:
 
 1. **plan verification（计划验证）**：当前 PlanGenerator 输出计划后没有任何验证——不检查子任务之间的逻辑一致性、不检查依赖是否形成环、不检查"这个计划执行下来能不能达成用户意图"。理想方案是加一个 PlanVerifier（LLM 自检或规则引擎），但"验证一个计划的质量"本身可能比"生成一个计划"更难——你需要一个比规划器更强的评估器。
 
-2. **iterative refinement（迭代精化）**：当前是 single-shot——一次 LLM 调用出结果。更好的方案是 iterative：生成初版计划→LLM 自查缺陷→修正→再查→输出。但每多一轮迭代就多一轮 token 成本 + 延迟。如何找到"够好"而非"完美"的停止条件？
+2. **iterative refinement（迭代精化）**：当前是 single-shot——一次 LLM 调用出结果。更好的方案是 iterative：生成初版计划→LLM 自查缺陷→修正→再查→输出。但每多一轮迭代就多一轮 Token 成本 + 延迟。如何找到"够好"而非"完美"的停止条件？
 
 3. **planning with tool uncertainty（工具不确定下的规划）**：当前 PlanGenerator 假设所有工具都可用。但实际上某些工具可能离线、API 可能限流、数据源可能暂时不可访问。如何在规划时建模工具可用性的不确定性？"如果 X 工具不可用，用 Y 工具替代"——这在 prompt 层面需要更复杂的条件分支逻辑。
 
@@ -1335,7 +1335,7 @@ LLM 拆解的两个常见缺陷：子任务之间内容重叠（「收集需求�
     crossChapterConnections: [
       { questionId: "q1.11", type: "prerequisite", relationship: "结构化上下文（Ch1）更利于 LLM 做任务拆解——非结构化输入会导致拆解粒度不稳定" },
       { questionId: "q2.7", type: "extension", relationship: "记忆固化（Ch2）可复用历史拆解策略——类似任务上次的拆解方案可以指导当前拆解" },
-      { questionId: "q4.1", type: "application", relationship: "拆解粒度直接影响 token 消耗——过细拆解（8+ 步骤）的 PlanResult 占大量上下文空间" },
+      { questionId: "q4.1", type: "application", relationship: "拆解粒度直接影响 Token 消耗——过细拆解（8+ 步骤）的 PlanResult 占大量上下文空间" },
     ],
   },
   {
@@ -1478,7 +1478,7 @@ messages = [
 > 🟢 置信度: 0.73`,
     crossChapterConnections: [
       { questionId: "q2.15", type: "extension", relationship: "长期存储（Ch2）可记录工具调用历史——「这个工具上次对这个类型的问题效果如何」指导工具选择" },
-      { questionId: "q5.3", type: "application", relationship: "每次工具调用消耗 token，工具编排策略直接影响 Ch3↔Ch4 交互效率" },
+      { questionId: "q5.3", type: "application", relationship: "每次工具调用消耗 Token，工具编排策略直接影响 Ch3↔Ch4 交互效率" },
       { questionId: "q1.8", type: "prerequisite", relationship: "工具选择依赖当前上下文中包含的信息——上下文组装策略决定了 LLM 知道哪些工具可用" },
     ],
   },
@@ -1654,7 +1654,7 @@ def _derive_dag_edges(subtasks: list[dict[str, object]]) -> list[tuple[str, str]
 
 对 AI 来说，用户在执行中途改变需求——比如先说了"帮我写个邮件"，中途补充"算了，先把上周的会议纪要整理出来，再根据纪要写邮件"——系统需要做三件事：① 感知到计划漂移了（这不是同一件事了）、② 理解漂移的类型和原因、③ 生成一个能覆盖新需求的修正计划。
 
-> **关键洞察**：如果 AI 不检测计划漂移，硬着头皮执行原始计划，结果就是"你花了 5 分钟写了一封邮件，但用户想要的根本不是这个"——浪费的不只是 token，更是用户的信任。承认"我之前理解错了，让我重新规划"比死撑一个错误的计划有价值得多。
+> **关键洞察**：如果 AI 不检测计划漂移，硬着头皮执行原始计划，结果就是"你花了 5 分钟写了一封邮件，但用户想要的根本不是这个"——浪费的不只是 Token，更是用户的信任。承认"我之前理解错了，让我重新规划"比死撑一个错误的计划有价值得多。
 
 ### 三种漂移类型
 
@@ -1791,7 +1791,7 @@ def _generate_diff_summary(original, revised) -> str:
     ...
 \`\`\`
 
-基于集合差运算——不依赖 LLM 生成差异（那不可靠），而是从修正后的 subtasks 列表中直接计算。简单、确定、零 token 成本。
+基于集合差运算——不依赖 LLM 生成差异（那不可靠），而是从修正后的 subtasks 列表中直接计算。简单、确定、零 Token 成本。
 
 ### ReplanDetector vs PlanGenerator 对比
 
@@ -1799,7 +1799,7 @@ def _generate_diff_summary(original, revised) -> str:
 |------|:---|:---|
 | 触发时机 | 用户消息 → 意图分类后 | 用户修正消息 → 检测到漂移后 |
 | 输入 | 用户消息 + 意图类别 | 原始计划 + 原始消息 + 修正消息 |
-| LLM 调用 | 1 次（temperature=0, 256 tokens） | 1 次（temperature=0, 256 tokens） |
+| LLM 调用 | 1 次（temperature=0, 256 Tokens） | 1 次（temperature=0, 256 Tokens） |
 | 解析策略 | 三阶回退（JSON→块→兜底空计划） | 三阶回退（JSON→块→兜底无漂移） |
 | 兜底行为 | 返回空 PlanResult | 返回 drift_detected=False |
 | 输出类型 | PlanResult | ReplanResult（含 diff_summary） |
@@ -1860,7 +1860,7 @@ def _generate_diff_summary(original, revised) -> str:
     crossChapterConnections: [
       { questionId: "q1.2", type: "application", relationship: "上下文窗口溢出是触发重规划的常见外部条件——溢出后系统需要重新评估当前计划是否仍然可行" },
       { questionId: "q5.2", type: "prerequisite", relationship: "记忆系统（Ch2）提供的用户行为历史可辅助判断「这次偏离是临时修正还是意图改变」——Ch2↔Ch3 交互的关键信号" },
-      { questionId: "q4.2", type: "application", relationship: "重规划消耗额外 token，需要在「重规划成本」与「错误执行成本」之间做经济权衡" },
+      { questionId: "q4.2", type: "application", relationship: "重规划消耗额外 Token，需要在「重规划成本」与「错误执行成本」之间做经济权衡" },
     ],
   },
   {
@@ -2071,7 +2071,7 @@ DAG 可视化的流程图
     crossChapterConnections: [
       { questionId: "q1.11", type: "prerequisite", relationship: "规划语言的选择（JSON/DAG）依赖于上下文对结构化数据的支持能力——非结构化上下文无法可靠承载 PlanResult" },
       { questionId: "q2.1", type: "parallel", relationship: "事实抽取（Ch2）与规划语言都是结构化中间表征——一个从对话中提取事实三元组，一个将意图转为 DAG，都在做「非结构化→结构化」的转换" },
-      { questionId: "q4.7", type: "application", relationship: "不同 tokenizer 对 JSON 和自然语言的编码效率不同——JSON 计划比自然语言计划更节省 token（结构紧凑且有规则模式）" },
+      { questionId: "q4.7", type: "application", relationship: "不同 tokenizer 对 JSON 和自然语言的编码效率不同——JSON 计划比自然语言计划更节省 Token（结构紧凑且有规则模式）" },
     ],
   },
   {
@@ -2224,7 +2224,7 @@ AI 对话中的打断本质上是一样的。用户前一句还在问技术方�
 
 **三种中断类型，三种处理方式：**
 
-**类型一：临时岔开。** 用户问完天气又回来说"接着说刚才的方案"——这是最常见的中断。系统应该保留规划上下文（前一版 \`PlanResult\`），等用户回来时恢复。当前 GlassCortex 不做显式保留，但 LLM 的对话历史中包含了上一轮讨论的内容，所以 LLM 还能"记得"刚才在说什么。问题在于：如果天气查询的对话占用了大量 token（比如详细天气预报），原计划可能会被挤出上下文窗口。
+**类型一：临时岔开。** 用户问完天气又回来说"接着说刚才的方案"——这是最常见的中断。系统应该保留规划上下文（前一版 \`PlanResult\`），等用户回来时恢复。当前 GlassCortex 不做显式保留，但 LLM 的对话历史中包含了上一轮讨论的内容，所以 LLM 还能"记得"刚才在说什么。问题在于：如果天气查询的对话占用了大量 Token（比如详细天气预报），原计划可能会被挤出上下文窗口。
 
 **类型二：意图漂移。** 用户不再回来——他的话题彻底变了。从"帮我设计一个技术方案"变成了"帮我写一封邮件"。这是 ReplanDetector 的检测范围——\`ReplanResult.drift_detected\` 标记了"意图变了"并生成修正计划。旧的计划不是被"丢弃"了，而是被降级为"历史上下文"——如果用户在第三轮又切换回技术方案话题，历史中的原计划还能被 LLM 识别。
 
@@ -2419,7 +2419,7 @@ diff_summary: str             # "新增 2 步: ...; 删除 1 步: ..."
     crossChapterConnections: [
       { questionId: "q1.10", type: "parallel", relationship: "消息角色（Ch1）定义了用户有最终决策权——可否决性是角色分工在规划阶段的具体体现" },
       { questionId: "q2.12", type: "application", relationship: "用户画像（Ch2）可个性化否决交互方式——技术用户接受「局部替换」的精细否决，普通用户更适合「整体重来」" },
-      { questionId: "q5.3", type: "application", relationship: "否决后重规划消耗额外 token——局部否决比整体否决更节省成本，这是 Ch3↔Ch4 交互的决策维度" },
+      { questionId: "q5.3", type: "application", relationship: "否决后重规划消耗额外 Token——局部否决比整体否决更节省成本，这是 Ch3↔Ch4 交互的决策维度" },
     ],
   },
   {
@@ -2539,7 +2539,7 @@ PlanGenerator 在生成计划前，通过元规划逻辑判断"值不值得做"�
 1. **任务复杂度**：用户消息的长度、涉及的步骤数、是否跨领域。一条 200 字的复杂指令 → 规划。一条 5 字的"继续" → 不规划，直接沿用上次上下文。
 2. **用户意图**：L1 意图分类结果直接决定是否触发规划——"指令"和"探索"类触发，"闲聊"和"澄清"类跳过。但如果意图分类的 confidence < 0.6——系统自己都不确定用户想干嘛——这时候不是不做规划，而是做一个"最简规划"（1-2 步），然后快速暴露给用户确认。
 3. **历史经验**：如果系统之前处理过类似的问题（embedding 相似度 > 0.95），且上次的计划质量评分 > 0.8，可以复用缓存计划，跳过重新规划。但如果上次类似计划的评分 < 0.5——说明这个类型的任务系统做不好，需要更谨慎地规划。
-4. **成本收益**：PlanGenerator 本身消耗 ~200-500 token（包括 system prompt + LLM 调用）。对于一条只需要 50 token 回答的简单问题，规划的 token 成本可能超过执行成本——这就是过度规划。
+4. **成本收益**：PlanGenerator 本身消耗 ~200-500 Token（包括 system prompt + LLM 调用）。对于一条只需要 50 Token 回答的简单问题，规划的 Token 成本可能超过执行成本——这就是过度规划。
 
 ### PlanGenerator 的启用判断
 
@@ -2622,16 +2622,16 @@ should_plan(msg, intent, history) → {plan: bool, depth: int}
 
 ### 开放问题
 
-- **冷启动**：新系统没有历史数据，初始的元规划阈值怎么设？默认保守（宁可多规划，不错过复杂任务）还是默认激进（省 token）？
-- **过度规划的定义**：PlanGenerator 消耗的 token 数怎么和执行节省的 token 数比较？如果规划花了 500 token 但帮执行省了 200 token——这算过度规划还是必要开销？
-- **元规划的元规划**：判断"什么时候该做规划"这件事本身——也需要规划吗？如果每判断一次都消耗 token，那判断的判断的成本会不会超过收益？这里的边际递减需要仔细建模。
+- **冷启动**：新系统没有历史数据，初始的元规划阈值怎么设？默认保守（宁可多规划，不错过复杂任务）还是默认激进（省 Token）？
+- **过度规划的定义**：PlanGenerator 消耗的 Token 数怎么和执行节省的 Token 数比较？如果规划花了 500 Token 但帮执行省了 200 Token——这算过度规划还是必要开销？
+- **元规划的元规划**：判断"什么时候该做规划"这件事本身——也需要规划吗？如果每判断一次都消耗 Token，那判断的判断的成本会不会超过收益？这里的边际递减需要仔细建模。
 
 > 置信度：0.79`,
     labLinks: [{ tab: "context", label: "意图测试面板" }],
     crossChapterConnections: [
-      { questionId: "q4.2", type: "parallel", relationship: "元规划的核心判断「规划成本 vs 规划收益」与上下文窗口经济学（Ch4）的「token 成本 vs 回复质量」是同一类权衡逻辑" },
+      { questionId: "q4.2", type: "parallel", relationship: "元规划的核心判断「规划成本 vs 规划收益」与上下文窗口经济学（Ch4）的「Token 成本 vs 回复质量」是同一类权衡逻辑" },
       { questionId: "q1.8", type: "prerequisite", relationship: "元规划的输入信号（任务复杂度、用户意图 confidence）来自上下文组装——上下文策略决定了 LLM 能否做出正确的「要不要规划」判断" },
-      { questionId: "q5.1", type: "extension", relationship: "元规划是 Ch1↔Ch3 交互的「智能闸门」——L1 意图分类决定「用户想干什么」，元规划决定「值得为此消耗多少 token 做规划」" },
+      { questionId: "q5.1", type: "extension", relationship: "元规划是 Ch1↔Ch3 交互的「智能闸门」——L1 意图分类决定「用户想干什么」，元规划决定「值得为此消耗多少 Token 做规划」" },
     ],
   },
   {

@@ -142,7 +142,7 @@ graph LR
 |---------|:-----:|:---:|:---:|
 | 用户主动纠正 | 高（用户最了解自己） | 分钟-天 | 低 |
 | 下游事实冲突 | 中（冲突≠错误） | 实时 | 零（已有） |
-| LLM 自我评估 | 低（自我确认偏误） | 实时 | token 成本 |
+| LLM 自我评估 | 低（自我确认偏误） | 实时 | Token 成本 |
 | 人工标注 | 高 | 天-周 | 极高 |
 
 GlassCortex 已有第一和第二种信号——\`api/routers/memory.py:132\` 的 \`POST /memory/facts/{fact_id}/confidence\` 允许用户手动调置信度，\`src/memory/fact.py:328-351\` 的冲突检测自动降权。但它们只是信号源，不是校准链路——没有一个 PID 控制器在背后跑着说"我给了 100 次置信度估计，其中 73 次被验证正确，我高估了，下降 0.05"。
@@ -152,7 +152,7 @@ GlassCortex 已有第一和第二种信号——\`api/routers/memory.py:132\` �
 
 | 系统/方法 | 校准方式 | 核心思想 |
 |-----------|---------|---------|
-| OpenAI logprobs | 输出 token 级别对数概率，但无后验校准 | 透明度 > 精度：给你看原始数字，自己判断 |
+| OpenAI logprobs | 输出 Token 级别对数概率，但无后验校准 | 透明度 > 精度：给你看原始数字，自己判断 |
 | Anthropic Constitutional AI | 基于规则的自我评估，无定量校准 | 用规则代替代数——定性 > 定量 |
 | Platt Scaling | 对分类器输出做逻辑回归校准 | 最经典的后校准方法，需要一个带标签的验证集 |
 | Isotonic Regression | 非参数更灵活的校准曲线拟合 | 比 Platt 更灵活，但需要更多数据 |
@@ -426,7 +426,7 @@ def generate(self, messages: list[dict]) -> tuple[str, dict]:
 
 但问题的关键不在于「能不能加一个调用」——加一个额外的 LLM 调用永远都能做到。关键问题是：
 1. **审查质量**：用一个 LLM 去审查另一个 LLM 的输出——审查者也可能犯错。审查者的 blind spot 如果和被审查者的一样，审查就是无效的。
-2. **审查成本**：每次回复多跑一次 LLM 调用，token 成本翻倍。
+2. **审查成本**：每次回复多跑一次 LLM 调用，Token 成本翻倍。
 3. **审查时机**：审查发现的问题如果要求重写，重写后要不要再审查一次？这变成了递归——永远可以多查一遍。
 
 > 置信度：0.90`,
@@ -454,7 +454,7 @@ def generate(self, messages: list[dict]) -> tuple[str, dict]:
 | 逻辑是否自洽 | 需要 LLM | ✅ |
 | 语气是否符合场景 | 需要 LLM | ✅ |
 
-前三条是免费的——可以加在回复前而零 token 成本。后三条是昂贵的——每条都需要至少一次 LLM 调用。一个务实的渐进方案是先加免费检查，再逐步增加昂贵但高价值的检查。
+前三条是免费的——可以加在回复前而零 Token 成本。后三条是昂贵的——每条都需要至少一次 LLM 调用。一个务实的渐进方案是先加免费检查，再逐步增加昂贵但高价值的检查。
 
 ### 事实抽取失败的静默处理——一次自我审查的缺席
 
@@ -504,7 +504,7 @@ except APIError, RuntimeError, ValueError:
       {
         questionId: "q6.6",
         type: "application",
-        relationship: '自我审查如果做成实时的（Ch6 q6.6 实时 vs 批处理），每次回复都会被闸门延迟——审查 token 成本 + 延迟增加。批处理审查（积累一批再审查）省 token 但牺牲时效。',
+        relationship: '自我审查如果做成实时的（Ch6 q6.6 实时 vs 批处理），每次回复都会被闸门延迟——审查 Token 成本 + 延迟增加。批处理审查（积累一批再审查）省 Token 但牺牲时效。',
       },
     ],
   },
@@ -838,7 +838,7 @@ vs \`api/routers/chat.py:401-403\` 的 LLM 生成失败：
 
 2. **过度求助的问题**——如果系统每次都说"我不确定，建议核实"，用户会开始忽略这个提示（狼来了效应）。分级求助需要足够稀疏才能保持信号强度——但"稀疏"的阈值又回到了置信度校准问题（q8.1）。
 
-3. **交互成本**——分级求助的每一种表述都占用回复空间。"我认为是 X 但建议你核实"比直接说"X"多了一倍的字。如果每轮都附加不确定性声明，累积的 token 开销不小。需要权衡：多出来的字是在帮用户还是在浪费用户的时间？
+3. **交互成本**——分级求助的每一种表述都占用回复空间。"我认为是 X 但建议你核实"比直接说"X"多了一倍的字。如果每轮都附加不确定性声明，累积的 Token 开销不小。需要权衡：多出来的字是在帮用户还是在浪费用户的时间？
 
 > 置信度：0.86`,
     crossChapterConnections: [
@@ -861,13 +861,13 @@ vs \`api/routers/chat.py:401-403\` 的 LLM 生成失败：
   },
   {
     id: "q8.6",
-    question: '元认知本身的 token 成本：每加一层自我审查就多一次 LLM 调用',
+    question: '元认知本身的 Token 成本：每加一层自我审查就多一次 LLM 调用',
     chapter: "ch8",
     chapterTitle: "第 8 章：元认知",
     priority: "P3",
     confidence: { l0: 0.94, l1: 0.92, l2: 0.89, l3: 0.86 },
     overallConfidence: 0.86,
-    l0: 'GlassCortex 当前每轮对话最少 2 次、最多 6 次 LLM 调用——核心对话 1 次，元认知层 1-5 次（意图分类 + 事实抽取 + 任务规划 + 重规划检测 + 反思）。反思调用（Phase 61）内部包含 post_mortem 事后偏差分析和 distill_plan_template 知识蒸馏两个子操作——它们共享同一次 LLM 调用，不产生独立成本。元认知层中部分为零 LLM 调用（ModelRouter 规则链决策、PlanHistoryRetriever Jaccard 相似检索、StepRecord 步骤监控、计划历史注入的模式提取）——这些是机械执行，不产生 token 消耗。元认知成本已经不是一个"可以忽略"的后台开销——它在最坏情况下接近核心对话成本的 60-80%。',
+    l0: 'GlassCortex 当前每轮对话最少 2 次、最多 6 次 LLM 调用——核心对话 1 次，元认知层 1-5 次（意图分类 + 事实抽取 + 任务规划 + 重规划检测 + 反思）。反思调用（Phase 61）内部包含 post_mortem 事后偏差分析和 distill_plan_template 知识蒸馏两个子操作——它们共享同一次 LLM 调用，不产生独立成本。元认知层中部分为零 LLM 调用（ModelRouter 规则链决策、PlanHistoryRetriever Jaccard 相似检索、StepRecord 步骤监控、计划历史注入的模式提取）——这些是机械执行，不产生 Token 消耗。元认知成本已经不是一个"可以忽略"的后台开销——它在最坏情况下接近核心对话成本的 60-80%。',
     l1: `假设你是一家餐厅的厨师长。你每做一道菜，都有一个质检员站在旁边。他的工作是：
 
 - 你开始做菜前，他先判断"这道菜应该是什么菜系？"（意图分类）
@@ -913,7 +913,7 @@ graph TD
 
 ### 成本分解——按调用目的
 
-| 调用 | max_tokens | 触发条件 | 是元认知吗 | 每 1M token 成本（输出） |
+| 调用 | max_tokens | 触发条件 | 是元认知吗 | 每 1M Token 成本（输出） |
 |------|:--------:|---------|:--------:|:---------------------:|
 | ③ 对话生成 | 1024 | 每轮必调 | ❌ 核心 | ¥2.00 |
 | ④ 事实抽取 | 512 | FactExtractor 存在时每轮 | ✅ 记忆元认知 | ¥1.00 |
@@ -922,13 +922,13 @@ graph TD
 | ⑥ 反思 | 256 | 会话结束时 | ✅ 反思元认知 | ¥0.50 |
 | ① 意图分类 | 128 | planner_enabled=True | ✅ 分类元认知 | ¥0.25 |
 
-> 按 2026 年中期 DeepSeek 定价（¥1/1M input, ¥2/1M output），以上为输出 token 的理论最大成本。实际消耗通常远低于 max_tokens 上限——分类结果通常 20-30 token，规划 80-120 token。
+> 按 2026 年中期 DeepSeek 定价（¥1/1M input, ¥2/1M output），以上为输出 Token 的理论最大成本。实际消耗通常远低于 max_tokens 上限——分类结果通常 20-30 Token，规划 80-120 Token。
 
 ### 成本递增的三层
 
 **第一层 — 基础对话**：仅对话生成（③），1 次 LLM 调用。这是所有 AI 聊天系统的最小成本基线。
 
-**第二层 — 当前 GlassCortex**：最少 2 次（对话生成 + 意图分类），最多 6 次（全部元认知调用触发）。元认知层平均增加 3-4 次额外 LLM 调用。每次调用不仅是 token 成本——还有网络延迟。串行 API 调用的延迟累积可以超过对话生成本身的时间。部分元认知操作（ModelRouter 决策、PlanHistoryRetriever 检索、StepRecord 监控）为零 LLM 调用，不增加成本。
+**第二层 — 当前 GlassCortex**：最少 2 次（对话生成 + 意图分类），最多 6 次（全部元认知调用触发）。元认知层平均增加 3-4 次额外 LLM 调用。每次调用不仅是 Token 成本——还有网络延迟。串行 API 调用的延迟累积可以超过对话生成本身的时间。部分元认知操作（ModelRouter 决策、PlanHistoryRetriever 检索、StepRecord 监控）为零 LLM 调用，不增加成本。
 
 **第三层 — 加上"回复前审查闸门"**：q8.3 讨论的 \`_self_check()\` 如果在每次回复前运行，就是第 7 次 LLM 调用。如果审查发现问题要求重写，第 8 次（重写）+ 可能第 9 次（再次审查）——这是一个可递归的成本结构。
 
@@ -957,10 +957,10 @@ graph TD
 max_tokens=settings.planner_max_tokens,  # 128
 \`\`\`
 
-- System prompt 约 380 token（5 类分类指令 + 格式说明）
-- User prompt = 用户原始消息（通常 20-200 token）
-- 输入总计：400-600 token
-- 输出：通常 20-30 token（一行 JSON）
+- System prompt 约 380 Token（5 类分类指令 + 格式说明）
+- User prompt = 用户原始消息（通常 20-200 Token）
+- 输入总计：400-600 Token
+- 输出：通常 20-30 Token（一行 JSON）
 - **每轮成本**：输入 ¥0.0005 + 输出 ¥0.00005 ≈ **¥0.00055**
 
 **④ 事实抽取（fact.py:212）**
@@ -969,10 +969,10 @@ max_tokens=settings.planner_max_tokens,  # 128
 max_tokens=settings.fact_extraction_max_tokens,  # 512
 \`\`\`
 
-- System prompt 约 500 token（三元组格式 + loss_detection 复查指令）
-- User prompt = 用户消息 + 系统回复（200-800 token）
-- 输入总计：700-1300 token
-- 输出：通常 50-150 token（3-5 条三元组）
+- System prompt 约 500 Token（三元组格式 + loss_detection 复查指令）
+- User prompt = 用户消息 + 系统回复（200-800 Token）
+- 输入总计：700-1300 Token
+- 输出：通常 50-150 Token（3-5 条三元组）
 - **每轮成本**：输入 ¥0.0010 + 输出 ¥0.0002 ≈ **¥0.0012**
 
 **② 任务规划（plan.py:173）**
@@ -981,10 +981,10 @@ max_tokens=settings.fact_extraction_max_tokens,  # 512
 max_tokens=_PLAN_MAX_TOKENS,  # 256
 \`\`\`
 
-- System prompt 约 600 token（DAG 格式 + 子任务约束）
-- User prompt = 用户消息 + 意图分类结果（60-250 token）
-- 输入总计：660-850 token
-- 输出：通常 80-120 token（子任务 DAG JSON）
+- System prompt 约 600 Token（DAG 格式 + 子任务约束）
+- User prompt = 用户消息 + 意图分类结果（60-250 Token）
+- 输入总计：660-850 Token
+- 输出：通常 80-120 Token（子任务 DAG JSON）
 - **每轮成本**：输入 ¥0.00075 + 输出 ¥0.0002 ≈ **¥0.00095**
 
 **⑥ 反思（reflection.py:183）**
@@ -993,15 +993,15 @@ max_tokens=_PLAN_MAX_TOKENS,  # 256
 max_tokens=_REFLECTION_MAX_TOKENS,  # 256
 \`\`\`
 
-- System prompt 约 450 token（反思指令 + 格式）
-- User prompt = 对话摘要 + 计划 + 结果（300-1000 token）
-- 输入总计：750-1450 token
-- 输出：通常 60-150 token（反思文本 + 改进建议）
+- System prompt 约 450 Token（反思指令 + 格式）
+- User prompt = 对话摘要 + 计划 + 结果（300-1000 Token）
+- 输入总计：750-1450 Token
+- 输出：通常 60-150 Token（反思文本 + 改进建议）
 - **每轮（会话级均摊）成本**：输入 ¥0.0011 + 输出 ¥0.0002 ≈ **¥0.0013**
 
 **汇总——一轮对话的元认知总成本**
 
-| 场景 | LLM 调用 | 总输入 token | 总输出 token | 估算成本 | 延迟叠加 |
+| 场景 | LLM 调用 | 总输入 Token | 总输出 Token | 估算成本 | 延迟叠加 |
 |------|:------:|:----------:|:----------:|:------:|:------:|
 | 最小（仅 chat） | 1 | ~1000 | ~500 | ¥0.002 | 1× |
 | 典型（chat + fact + intent） | 3 | ~2500 | ~600 | ¥0.004 | 2-3× |
@@ -1029,7 +1029,7 @@ async def process_message(user_msg: str):
     return response
 \`\`\`
 
-并行化可以把"完整场景"的 6 次串行调用压缩为 3-4 个并行阶段，将延迟从 6× 降到 3-4×——不减少总 token 消耗，但显著改善用户感知的响应速度。
+并行化可以把"完整场景"的 6 次串行调用压缩为 3-4 个并行阶段，将延迟从 6× 降到 3-4×——不减少总 Token 消耗，但显著改善用户感知的响应速度。
 
 ### 为什么没有做——工程优先级
 
@@ -1053,10 +1053,10 @@ async def process_message(user_msg: str):
 
 把 GlassCortex 的 6 个 LLM 调用点按"成本"和"价值"两个维度放入 2×2 矩阵：
 
-| | 💰 低成本（≤256 token） | 💰💰 高成本（>256 token） |
+| | 💰 低成本（≤256 Token） | 💰💰 高成本（>256 Token） |
 |------|:------------------:|:------------------:|
-| **📈 高价值**<br>（直接影响回复质量） | ① 意图分类（128 token）<br>决定后续所有处理方向 | ③ 对话生成（1024 token）<br>核心产出，不可削减<br>④ 事实抽取（512 token）<br>记忆持久化的唯一入口 |
-| **📉 低价值**<br>（间接影响/事后分析） | ② 任务规划（256 token）<br>仅 plan_generation_enabled 时触发<br>⑤ 重规划检测（256 token）<br>仅用户纠正时触发 | ⑥ 反思（256 token）<br>会话结束后运行，不影响当前轮 |
+| **📈 高价值**<br>（直接影响回复质量） | ① 意图分类（128 Token）<br>决定后续所有处理方向 | ③ 对话生成（1024 Token）<br>核心产出，不可削减<br>④ 事实抽取（512 Token）<br>记忆持久化的唯一入口 |
+| **📉 低价值**<br>（间接影响/事后分析） | ② 任务规划（256 Token）<br>仅 plan_generation_enabled 时触发<br>⑤ 重规划检测（256 Token）<br>仅用户纠正时触发 | ⑥ 反思（256 Token）<br>会话结束后运行，不影响当前轮 |
 
 **优化路线**——按优先级排序：
 
@@ -1079,7 +1079,7 @@ async def process_message(user_msg: str):
       {
         questionId: "q4.9",
         type: "parallel",
-        relationship: 'Token 与延迟的权衡（Ch4 q4.9）和元认知成本（q8.6）是同一维度的两个切面——前者关注"生成更多 token 的速度代价"，后者关注"生成更多认知层的 token 代价"。',
+        relationship: 'Token 与延迟的权衡（Ch4 q4.9）和元认知成本（q8.6）是同一维度的两个切面——前者关注"生成更多 Token 的速度代价"，后者关注"生成更多认知层的 Token 代价"。',
       },
       {
         questionId: "q6.6",
