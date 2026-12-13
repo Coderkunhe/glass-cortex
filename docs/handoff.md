@@ -1,6 +1,6 @@
 # 交接断点板（Handoff Board）
 
-> 最后更新: 2026-12-13 (Phase 66 Batch 172 Q2-2 ch5 对照修正已闭环)
+> 最后更新: 2026-12-13 (Phase 66 Batch 173 Q2-2 ch7 对照修正已闭环)
 > **规则**：每批 commit 前更新本文件「当前断点」段。新会话首条读本文件即知断点，**无需再记接头暗号**。
 > 快速查看：`make handoff` 打印当前断点段。`make check-docs` 基线会自动浮出 `🔖 当前断点` 行（SessionStart hook 每次重启都跑 → 重启即见，无需记暗号），并在断点板落后于需求日志时告警。
 
@@ -8,14 +8,15 @@
 
 ## 🔖 当前断点（下一步直接做这个）
 
-**Phase 66 Batch 172 — Q2-2 内容准确性 ch5 对照修正已闭环 ✅** — 1 内容文件（ch5.ts · 13 处修正）：q5.2 记忆归属系统性 stale（session_id/tier 已演进但答案停留在旧 schema）+ q5.1 truncated 恒空 + 3 处行号漂移 + RecallItem 联合类型。全部答案 stale、零实现 bug（ADR-003）。tsc 0 · eslint 0 · vitest 1865。
+**Phase 66 Batch 173 — Q2-2 内容准确性 ch7 对照修正已闭环 ✅** — 1 内容文件（ch7.ts · 10 处修正）：q7.1 ApiTrace dataclass→BaseModel + 字段全错 + labLinks 多 description 字段 · q7.2 MemoryStore→RecallEngine + RecallItem 联合类型 · q7.5 OnionPanel 概念混淆 · q7.6 format_error_narrative 完全虚构（→ categorizeError + ErrorDisplay）。q7.7 MCP 工具调用核对零 stale。全部答案 stale、零实现 bug（ADR-003）。tsc 0 · eslint 0 · vitest 1865。
 
-**Q2-2 内容准确性** — ch6 + ch5 已对照闭环（B171+B172 L5 拉通），剩余 ch7→ch8→ch4→ch3→ch1→ch2（上/下）共 7 批（小章热身→大章攻坚）。
+**Q2-2 内容准确性** — ch6 + ch5 + ch7 已对照闭环，剩余 ch8→ch4→ch3→ch1→ch2 共 6 批。
 
-**下一步**：B173 ch7 工具调用（7 问 · 跨 MCP/工具调用接口对照）。
+**下一步**：B174 ch8（求助升级/置信度校准/能力边界等 7 问）。
 
 ## 📌 上一步完成
 
+- **Phase 66 Batch 173** — Q2-2 内容准确性 ch7 对照修正。1 内容文件（ch7.ts · 10 处修正）：q7.1 ApiTrace dataclass→BaseModel + 字段全错 + labLinks 多 description · q7.2 MemoryStore→RecallEngine + RecallItem 联合类型 · q7.5 OnionPanel 概念混淆 · q7.6 format_error_narrative 完全虚构（→ categorizeError + ErrorDisplay）。q7.7 MCP 工具调用零 stale。全部答案 stale、零实现 bug。tsc 0 · eslint 0 · vitest 1865。
 - **Phase 66 Batch 172** — Q2-2 内容准确性 ch5 对照修正。1 内容文件（ch5.ts · 13 处修正）：q5.2 session_id/tier 系统性 stale + q5.1 truncated 恒空 + 行号漂移 3 处 + RecallItem 联合类型。全部答案 stale、零实现 bug。tsc 0 · eslint 0 · vitest 1865。含 L5 拉通（B171+B172）。
 - **Phase 66 Batch 171** — Q2-2 内容准确性 ch6 对照修正。1 内容文件（ch6.ts · 43 增 37 删）：4 🔴 事实错误修正（q6.1 同步链归属、q6.2/q6.5 衰减公式单位/字段/λ、q6.5 schema 缺字段、q6.1 TokenLedger 方法名）+ 行号漂移修正。全部答案 stale、零实现 bug。tsc 0 · eslint 0 · vitest 1865。
 - **Phase 66 Batch 170** — Q2-1 收尾（六术语统一）。8 内容文件：正文英文 1 处 + 首注 40 处（溢出 5/缓存 6/检索 8/预算 6/上下文窗口 4/成本 8/定价 3 章）。代码符号/技术专名保留。含 L5 拉通（B169+B170）+ 对抗审查 0 🔴。

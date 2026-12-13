@@ -86,20 +86,20 @@ OnionPanel 的 L0→L3 递进本质上是一个视角内部的渐进披露，不
 这正是 Phase 43 labLinks 的设计意图——一条从 Learn 页的桥接按钮，把一个题目对应的 Lab 面板带到用户面前，同时完成了一次视角切换。`,
     l2: `### 三层共享，一层渲染
 
-GlassCortex 的三个视角并非三个独立的数据管线——它们共享同一个真相源：**\`ApiTrace\`**（\`api/schemas.py\`）。这个 dataclass 在设计时并没有刻意考虑多视角，只保留了每一步的原始数据——恰恰因为这个「中立」的设计，它天然支持多视角消费。
+GlassCortex 的三个视角并非三个独立的数据管线——它们共享同一个真相源：**\`ApiTrace\`**（\`api/schemas.py\`）。这个 Pydantic 模型（\`BaseModel\`，\`extra="allow"\`）在设计时并没有刻意考虑多视角，只保留了每一步的原始数据——恰恰因为这个「中立」的设计，它天然支持多视角消费：核心字段固定，引擎在运行时通过 extra 透传附加字段（token_breakdown、tool_calls、routing_decision 等）。
 
 \`\`\`python
-@dataclass
-class ApiTrace:
+# api/schemas.py — ApiTrace（LLM API 调用追踪，extra="allow" 透传附加字段）
+class ApiTrace(BaseModel):
+    model_config = {"extra": "allow"}
+    caller: str            # 调用方（chat 主链路为 "chat"）
+    model: str             # 选中的模型名
+    temperature: float
+    max_tokens: int
+    elapsed_ms: float
     prompt_tokens: int
     completion_tokens: int
-    total_cost: float
-    latency_ms: int
-    step: str
-    token_breakdown: dict  # chat / intent / fact_extraction
-    context_partitions: dict  # system / recall / history / tools
-    trace_extras: dict  # 召回详情 / plan 数据
-    \# ... 更多字段
+    # 附加（extra 透传）：token_breakdown / tool_calls / routing_decision ...
 \`\`\`
 
 渲染侧的分工：
@@ -117,11 +117,10 @@ class ApiTrace:
 Phase 43 Batch 2-3 实现了 Learn→Lab 的桥接按钮。这个按钮的本质就是一次**视角切换**：
 
 \`\`\`typescript
-// types.ts — labLinks 定义
+// content/types.ts — LabLink 定义
 export interface LabLink {
-  tab: string;         // Lab 的 Tab 名 (context / pipeline / data / graph / experiment)
-  label: string;       // 按钮文案
-  description: string; // 短描述
+  tab: string;          // Lab 的 Tab key（对应 LabShell TABS）
+  label?: string;       // 按钮文案（可选，默认 "在实验室中探索"）
 }
 
 // Answer 类型中的字段
@@ -342,8 +341,8 @@ const HEALTH_MAP = {
 代码层面的核心原则：**不因为视角不同而复制数据**。
 
 \`\`\`python
-# src/memory/recall.py:42 — 唯一召回引擎方法
-class MemoryStore:
+# src/memory/recall.py:42 — 唯一召回引擎方法（类 RecallEngine，定义于 recall.py:18）
+class RecallEngine:
     def recall(
         self, query: str, top_k: int, ...
     ) -> list[dict[str, object]]:
@@ -352,17 +351,12 @@ class MemoryStore:
 \`\`\`
 
 \`\`\`python
-# api/schemas.py:347 — 数据传输层：RecallItem
-class RecallItem(BaseModel):
-    id: int
-    content: str            # 事实原文
-    importance: float | None
-    composite_score: float | None   # MMR 综合分数
-    similarity: float | None        # FAISS 余弦相似度
-    subject: str | None             # 三元组主语
-    relation: str | None            # 三元组关系
-    object: str | None              # 三元组宾语
-    # ... 合计 18 个字段
+# api/schemas.py:347 — 数据传输层：RecallItem（联合类型别名，I-101 拆分）
+RecallItem = EpisodeRecallItem | FactRecallItem
+
+# EpisodeRecallItem —— 对话轮次召回（importance / initial_strength / lambda_ / access_count 等）
+# FactRecallItem —— 结构化事实召回（confidence / subject / relation / object_ 等）
+# 双方共有：id / content / faiss_id / timestamp / composite_score / similarity / recall_reason
 \`\`\`
 
 这个 \`RecallItem\` 作为 \`RecallResponse.items\`（\`api/routers/memory.py\`）的一部分通过 REST API 流入前端。三个组件消费同一份数据，取不同字段：
@@ -674,23 +668,26 @@ graph LR
 **读法**：从左到右 L 层递增。灰色 = L0 单层，黄色 = L0→L1 两级，蓝色 = L0→L2 三级，靛蓝 = L0→L3 全量。不是高低之分，是职责不同。
 
 > 置信度：0.95`,
-    l2: `### OnionPanel 的 L0→L3 渲染机制
+    l2: `### L0→L3 的数据模型：Answer 的四层字段
+
+L0→L3 分层不是 OnionPanel 组件的 props，而是 Learn 页 **Answer 数据模型**（\`frontend/src/lib/content/types.ts\`）的四个内容字段——每个答案从一句话结论到前沿未解逐层展开：
 
 \`\`\`typescript
-interface OnionPanelProps {
-  l0: string;       // 一句话结论——始终可见
-  l1: string;       // 核心解释——点击展开
-  l2?: string;      // 深度探索——可选
-  l3?: string;      // 前沿与未解——可选
-  defaultOpen?: boolean;  // 是否默认展开到 L1（周活跃用户 > 1 次访问时用）
+// content/types.ts — Answer 的 L0→L3 四层内容字段
+export interface Answer {
+  l0: string;  // L0 — 一句话结论（始终可见）
+  l1: string;  // L1 — 核心解释
+  l2: string;  // L2 — 深度探索（内容可为空）
+  l3: string;  // L3 — 前沿与未解（内容可为空）
+  // ... 其他字段
 }
 \`\`\`
 
 关键设计决策：
 
-1. **L0 强制、L2-L3 可选**——核心接口里 L0 和 L1 是必填（\`string\`），L2 和 L3 是可选（\`string | undefined\`）。这正是"非统一深度"的架构体现：一个组件可以只实现 L0+L1，编译器不会报错，因为这就是正确用法。
+1. **四层都是必填 string，深度靠内容而非类型表达**——\`l0/l1/l2/l3\` 在类型上都是必填（\`string\`），区别只在于内容是否留空：渲染端按「l0 始终可见 → l1 点击展开 → l2/l3 折叠」的渐进披露逐层打开。这不是"编译器强制可选"，而是"内容作者决定写到第几层"——一个只讲结论的答案，l2/l3 留空即可。
 
-2. **defaultOpen 感知用户活跃度**——默认折叠到 L0（新用户第一步只看 L0），周活跃用户 L1 自动预展开。这是 Phase 41 Batch 2 实现的阅读位置记忆基础上增加的「活跃度感知层数」。用户来得越频繁，系统给的初始深度越深。
+2. **渲染端 AnswerCard 按需折叠**——Learn 页的 AnswerCard 把四层渲染为可折叠分节，用户逐层展开。聊天页的 OnionPanel 是另一套组件（渲染 \`ChatResponse\`，内部按 L1 意图 → L2 召回 → L3 上下文窗口 → L4/L5 模型推理分节）——两者都叫"层"，但前者是内容深度、后者是响应剖析，不是同一个 L。
 
 ### 各组件实际层数清单
 
@@ -767,7 +764,7 @@ Phase 49 Batch 3 跨章关联完成后，可以制作完整的组件层数清单
 
 **第三层：教学化错误（三段叙事）**
 
-这正是 GlassCortex 的三段叙事错误设计（已迁移至 Next.js ErrorDisplay 组件）——把每个用户能看见的错误翻译成三段叙事：
+这是教学化错误的通用三段式模板（发生了什么 / 为什么 / 我能做什么）。GlassCortex 的实际实现是两段——ErrorDisplay 组件的 userMessage（发生了什么）+ suggestion（我能做什么），「为什么」被折叠进 userMessage 的一句话里。下面是通用模板：
 
 \`\`\`
 **发生了什么**
@@ -780,13 +777,13 @@ Phase 49 Batch 3 跨章关联完成后，可以制作完整的组件层数清单
 可操作的下一步指引。如果用户什么都做不了，至少说「系统已自动使用备用方案」。
 \`\`\`
 
-一个真实的例子——当 AI 生成回复失败时，GlassCortex 显示的是：
+一个真实的例子——当 AI 生成回复失败时，GlassCortex 的 ErrorDisplay 显示的是（分类标题 + 两段文案）：
 
-> **发生了什么**：AI 回复生成失败。
+> **AI 响应异常**（分类标题 heading）
 >
-> **为什么**：DeepSeek API 返回了错误——可能是网络超时或临时服务故障。
+> **AI 响应失败，请稍后重试**（userMessage —— 发生了什么）
 >
-> **我能做什么**：你可以再试一次。如果连续失败，稍等片刻再发送消息，或检查网络连接。
+> **AI 模型暂时不可用，请稍后重试**（suggestion —— 我能做什么）
 
 对比如果不做教学化，用户看到的是：\`openai.APIError: Connection timeout after 30s\`——一句让人皱眉的 techno-babble。
 
@@ -802,7 +799,7 @@ Phase 49 Batch 3 跨章关联完成后，可以制作完整的组件层数清单
 | JSON 解析错误 | 静默 fallback + 日志 | 内部容错机制，用户不应感知 |
 | 数据库写入失败 | 教学化 error + 严重性警告 | 用户的数据可能丢失，需要告知 |
 
-GlassCortex 在 7 个调用点使用了 \`format_error_narrative()\`：API key 缺失（chat 页）、上下文溢出（overflow）、LLM 生成失败、知识抽取失败、JSON 解析错误、记忆编辑为空、溢出沙箱加载失败。前 3 个在聊天页（用户高频接触），中间 2 个在画像页（偶尔遇到），后 2 个在 Lab 页和记忆管理（低频操作）。
+GlassCortex 的错误教学化不是后端某个函数，而是前端统一错误分类层——\`categorizeError()\`（\`frontend/src/lib/errorCategories.ts\`）把任意错误翻译成用户可读的中文消息，再由 \`ErrorDisplay\` 组件（\`frontend/src/components/ui/ErrorDisplay.tsx\`）按三种 variant 渲染。6 个错误分类（network / server / llm / render / client / unknown）各自配固定的 userMessage（发生了什么）+ suggestion（我能做什么），llm 类还保留 technicalDetail 供调试（仅非生产环境可见）。
 
 ### 为什么不全部都教学化？
 
@@ -833,39 +830,46 @@ graph TD
 \`\`\`
 
 > 置信度：0.95`,
-    l2: `### \`format_error_narrative()\` 的设计
+    l2: `### \`categorizeError()\` 与 ErrorDisplay 的设计
 
-\`\`\`python
-def format_error_narrative(what: str, why: str, action: str) -> str:
-    """格式化三段式教学化错误消息。纯函数，零 Streamlit 依赖。"""
-    return f"**发生了什么**\\n{what}\\n\\n**为什么**\\n{why}\\n\\n**我能做什么**\\n{action}"
+实际实现不是后端 Python 纯函数，而是前端 TypeScript 的统一错误分类层——\`categorizeError()\`（\`frontend/src/lib/errorCategories.ts\`）+ \`ErrorDisplay\` 组件（\`frontend/src/components/ui/ErrorDisplay.tsx\`），把任意错误翻译成用户可读的中文消息，隐藏英文技术串：
+
+\`\`\`typescript
+// errorCategories.ts — 分类后的错误：分类 + 中文文案 + 可选技术细节
+export interface CategorizedError {
+  category: ErrorCategory;   // network / server / llm / render / client / unknown
+  userMessage: string;       // 「发生了什么」——中文一句话
+  technicalDetail?: string;  // 英文技术细节（仅调试/非生产可见）
+  suggestion?: string;       // 「我能做什么」——可操作建议
+}
+
+export function categorizeError(err: unknown): CategorizedError { /* ... */ }
 \`\`\`
 
 关键设计决策：
 
-1. **纯函数，零依赖**——不 import 前端框架特定 API、不读全局状态、不调后端 API。调用方自己决定用 error / warning / info 哪种容器渲染（Next.js 中对应 ErrorDisplay 组件的 variant 属性）。这保证了错误渲染本身不会因为框架版本升级而崩溃——如果连错误提示都崩了，用户面对的就是一面白墙。
+1. **分类而非逐点写文案**——6 个错误分类各自配固定的 \`userMessage\` + \`suggestion\`（如 llm → "AI 响应失败，请稍后重试" + "AI 模型暂时不可用，请稍后重试"）。调用方只传 error 对象、不写文案——这比「每个调用点写三段文字」更省维护，且文案全局一致。
 
-2. **三段固定结构**——不是自由格式，不是模板填空。每段一行标题 + 一段正文。结构固定意味着每个调用点的维护者不需要思考「这段错误的格式应该长什么样」——复制一个现有调用点，改三段文字即可。
+2. **技术细节降级**——\`technicalDetail\` 仅在非生产环境渲染（\`typeof process !== "undefined" && process.env.NODE_ENV !== "production"\` 的 guard），生产环境自动隐藏英文技术串。llm 类保留原始 \`apiError.detail\` 供调试，用户看到的是中文翻译。
 
-3. **不带技术细节**——what 段不写「\`APIError: Connection timeout on https://api.deepseek.com/v1/chat/completions after 30.0s\`」，而写「DeepSeek API 返回了错误——可能是网络超时或临时服务故障」。技术细节保留在日志中（\`logger.warning(...)\`），用户只看到人类可读的翻译。
+3. **三 variant 统一渲染**——ErrorDisplay 的 \`card\`（居中卡片，默认）/ \`inline\`（表单横幅）/ \`fullscreen\`（全屏遮罩）复用同一套分类逻辑，只换布局容器。heading 默认取分类标题（网络连接失败 / 服务异常 / AI 响应异常…），可选覆盖。
 
-### 7 个调用点分布
+### 6 个错误分类
 
-| 调用点 | 容器 | 严重度 | 用户可操作 |
-|--------|------|--------|-----------|
-| API Key 未设置 | info 提示 | 信息 | 设置 API key |
-| 上下文窗口溢出 | warning 提示 | 警告 | 缩短对话/切换策略 |
-| AI 生成失败 | warning 提示 | 警告 | 重试 |
-| 知识抽取失败 | warning 提示 | 警告 | 无（静默跳过） |
-| JSON 解析错误 | error 提示 | 错误 | 无（自动回退） |
-| 编辑内容为空 | error 提示 | 错误 | 修改输入 |
-| 溢出沙箱失败 | error 提示 | 错误 | 重试 |
+| 分类 | userMessage | suggestion | 典型场景 |
+|------|-------------|------------|---------|
+| network | 网络连接失败，请检查网络后重试 | 请确认网络连接正常，或稍后再试 | 请求超时/断网 |
+| server | 服务暂时不可用，请稍后重试 | 运维团队已收到异常通知，请稍后再试 | 5xx |
+| llm | AI 响应失败，请稍后重试 | AI 模型暂时不可用，请稍后重试 | 模型调用失败（带 technicalDetail） |
+| render | 内容渲染失败 | 请刷新页面重试 | 渲染异常 |
+| client | 请求有误 | 请检查输入内容后重试 | 4xx |
+| unknown | 出了点问题，请重试 | 请刷新页面或联系技术支持 | 兜底 |
 
-info 提示用于不需要用户焦虑的信息提示（API key 缺失是配置问题，不是运行时故障）。warning 提示用于需要用户知道但不需要立即行动的。error 提示用于需要用户立即纠正的操作失误。
+分类的边界：network / server 是系统级故障（用户无法解决，给通用提示 + 建议稍后再试），llm / render 是 AI 或渲染层异常，client 是用户输入问题（引导用户修正），unknown 兜底。technicalDetail 只出现在 llm 类——它是唯一值得给开发者留原始错误串的分类。
 
 ### 反模式：错误隐藏的代价
 
-错误分类重构（Batch 编号统一为 Phase N Batch M 体系）前，7 个调用点中有 5 个使用的是原始技术错误消息或静默 fallback 无提示。用户面对的情况：
+统一分类重构前，约 20 处 \`{error}\` 直接渲染散布各处，其中相当一部分是原始英文技术消息或静默 fallback 无提示。用户面对的情况：
 - LLM 调用失败 → 聊天输入框卡住，没有任何反馈 → 用户反复点发送 → 仍然卡住 → 关掉页面
 - 知识抽取失败 → 用户画像页空白 → 用户以为「系统没学到东西」→ 但实际上只是解析 bug
 
