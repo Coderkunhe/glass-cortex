@@ -18,9 +18,9 @@ GlassCortex 的认知管线就是这个"一个人全包"的模式。从你发出
 > **同步链**（阻塞回复的每一步）：
 > 意图分类 → 记忆召回 → 上下文组装 → LLM 生成
 
-每一环必须等上一环完成。在 \`src/chat/engine.py:153\` 的 \`generate()\` 方法里，这几步顺序排列，没有任何并行或异步分叉。等回复送到前端之后，\`generate_and_store()\`（同文件:302）再接棒做事实提取和数据库写入——这一步也是同步的，用户不会看到它执行，但它占用的是同一个请求生命周期。
+每一环必须等上一环完成。这条链的编排不在 \`engine.py\` 里，而在 \`api/routers/chat.py\` 的 \`chat()\` 端点：先 \`planner.classify_intent()\`（chat.py:95）做意图分类，再 \`recall.recall()\`（chat.py:125）做记忆召回，最后 \`chat_engine.generate_and_store()\`（chat.py:389）接棒。\`generate_and_store()\`（\`src/chat/engine.py:693\`）内部再依次调 \`generate()\`（engine.py:371，做上下文组装 + LLM 生成）和 \`store_response()\`（engine.py:682，做数据库写入）。整条链没有任何并行或异步分叉，事实提取和数据库写入也是同步的——用户不会看到它执行，但它占用的是同一个请求生命周期。
 
-区别在哪？\`generate()\` 的前四步你**必须等**——没有意图分类结果就不知道召回了什么，没有召回结果就不知道上下文是什么，没有上下文 LLM 就不知道该说什么。但回复发出之后的那些事——比如衰减计算、知识图谱更新、会话统计——它们不需要在请求时间内完成。就算延迟 10 秒再做，下一次对话时数据仍然是对的。
+区别在哪？同步链的前四步你**必须等**——没有意图分类结果就不知道召回了什么，没有召回结果就不知道上下文是什么，没有上下文 LLM 就不知道该说什么。但回复发出之后的那些事——比如衰减计算、知识图谱更新、会话统计——它们不需要在请求时间内完成。就算延迟 10 秒再做，下一次对话时数据仍然是对的。
 
 看一眼当前管线的完整调用链：
 
@@ -28,7 +28,7 @@ GlassCortex 的认知管线就是这个"一个人全包"的模式。从你发出
 %% title: 图：GlassCortex 认知管线——同步链 vs 可异步操作
 graph LR
     subgraph 同步["🔗 同步链（阻塞回复）"]
-        INTENT["① 意图分类<br/>intent_classify()"]
+        INTENT["① 意图分类<br/>classify_intent()"]
         RECALL["② 记忆召回<br/>recall()"]
         CONTEXT["③ 上下文组装<br/>_build_system_prompt()"]
         GENERATE["④ LLM 生成<br/>generate()"]
@@ -60,7 +60,7 @@ graph LR
 
 1. **请求生命周期**——Python FastAPI 的请求-响应模型天然同步。一个请求进来，你可以在后台开一个 \`asyncio.create_task()\`，但请求返回后这个 task 随时可能被进程回收杀掉。要做可靠的后台处理需要独立的工作进程（Celery/RQ）。
 2. **数据一致性**——衰减计算依赖事实库的当前状态，而状态又可能被下一次对话改掉。在同步语境下没有竞态条件，数据一致性是隐式的。拆异步后需要处理"正在衰减时用户又发了条消息"的并发问题。
-3. **不值得**——衰减计算 (\`forget.py:32\` \`decay_all()\`) 一次几毫秒，不用拆。真正耗时的是 LLM 调用的那几秒。异步优化的 ROI 在前四步而不在后四步。
+3. **不值得**——衰减计算 (\`forget.py:37\` \`decay_all()\`) 一次几毫秒，不用拆。真正耗时的是 LLM 调用的那几秒。异步优化的 ROI 在前四步而不在后四步。
 
 核心观察：**当前的同步模型不是设计选择，而是默认值。** 它正确但不优化。如果哪天 GlassCortex 需要处理高并发或长尾后台任务，异步队列会是第一个要加的工程设施。
 
@@ -71,13 +71,13 @@ graph LR
 
 | 步骤 | 函数 | 耗时占比 | 可异步？ |
 |------|------|:-------:|:-------:|
-| 意图分类 | \`planner/intent.py:84\` \`classify_intent()\` | ~2% | ❌ 必需 → 决定是否召回 |
-| 记忆召回 | \`memory/recall.py\` \`recall()\` | ~1% | ❌ 必需 → 决定上下文内容 |
+| 意图分类 | \`planner/intent.py:169\` \`classify_intent()\` | ~2% | ❌ 必需 → 决定是否召回 |
+| 记忆召回 | \`memory/recall.py:42\` \`recall()\` | ~1% | ❌ 必需 → 决定上下文内容 |
 | 上下文组装 | \`engine.py:111\` \`_build_system_prompt()\` | ~1% | ❌ 必需 → LLM 输入 |
-| LLM 生成 | \`engine.py:153\` \`generate()\` 内 LLM 调用 | ~90% | ❌ 用户等待的就是这个 |
-| 事实存储 | \`engine.py:292\~300\` \`store_response()\` | ~3% | ✅ 回复已到前端后可执行 |
-| 衰减计算 | \`forget.py:32\` \`decay_all()\` | <1% | ✅ 毫秒级，但当前串行执行 |
-| Token 记账 | \`token_ledger.py\` \`TokenLedger.add_call()\` | <1% | ✅ 纯内存操作 |
+| LLM 生成 | \`engine.py:371\` \`generate()\` 内 LLM 调用 | ~90% | ❌ 用户等待的就是这个 |
+| 事实存储 | \`engine.py:682\` \`store_response()\` | ~3% | ✅ 回复已到前端后可执行 |
+| 衰减计算 | \`forget.py:37\` \`decay_all()\` | <1% | ✅ 毫秒级，但当前串行执行 |
+| Token 记账 | \`token_ledger.py\` \`TokenLedger.record()\` | <1% | ✅ 纯内存操作 |
 
 **关键洞察**：LLM 生成占了 90%，其余六步加起来不到 10%。即使把后三步全部异步化，响应时间优化的上限也只有 ~10%。这不是一个"异步化能极大提升性能"的领域——它本质受限于 LLM 推理速度。异步化的真正价值不在提速，而在**释放请求生命周期**：让请求快速返回，后台慢慢收尾。
 
@@ -153,11 +153,11 @@ GlassCortex 目前不处理这三个问题——因为它还没走出同步舒�
 
 这就是自然时间衰减和事件时间衰减的区别。前者以"距离上次访问的秒数"为计量单位，后者以"距离上次访问中间发生了多少次新交互"为计量单位。
 
-GlassCortex 选择的是前者。在 \`src/memory/forget.py:25\`，\`ForgettingEngine.current_strength()\` 的实现：
+GlassCortex 选择的是前者。在 \`src/memory/forget.py:30\`，\`ForgettingEngine.current_strength()\` 的实现：
 
-> 强度 = 上次强度 × e^(-λ × Δt)
+> 强度 = 初始强度 × e^(-λ × 小时数)
 
-其中 Δt 是距上次访问的**自然时间差**（单位：秒），λ 是衰减率。每次你提到某个记忆（比如回复中涉及的事实被重新加载），\`strengthen()\`（同文件:57）给它加一个脉冲。
+其中「小时数」是距上次访问的**自然时间差换算成小时**（\`last_recall\` 时间戳，没有召回记录则回退到 \`timestamp\`），λ 是这条记忆自己的衰减率（\`episode["lambda"]\`，默认 0.1）。每次某条记忆被召回，\`strengthen()\`（同文件:89）给它的强度加一个脉冲。
 
 那为什么不是按对话次数衰减？就是每次你发一条新消息，所有未被访问的记忆都衰减一步。两种方案各有场景：
 
@@ -204,17 +204,18 @@ graph TD
 \`ForgettingEngine.current_strength()\` 的具体逻辑：
 
 \`\`\`python
-# src/memory/forget.py:25-29
-def current_strength(self, episode: dict[str, object]) -> float:
-    now = time.time()
-    elapsed = now - episode["updated_at"]  # 自然时间差（秒）
-    strength = episode["strength"] * math.exp(-settings.decay_lambda * elapsed)
-    return max(strength, 0.0)
+# src/memory/forget.py:30-35
+def current_strength(self, episode: EpisodeRow) -> float:
+    initial = episode["initial_strength"]
+    lam = episode["lambda"]
+    last_event = episode["last_recall"] or episode["timestamp"]
+    hours = (time.time() - last_event) / 3600  # 自然时间差换算成小时
+    return initial * math.exp(-lam * hours)
 \`\`\`
 
-关键参数 \`settings.decay_lambda\` 控制了衰减速率。项目目前默认值没有硬编码在代码里，而是通过配置传入——这使得切换不同应用场景时可以调整衰减的快慢而不改逻辑。
+关键参数 \`episode["lambda"]\` 控制了这条记忆的衰减速率——它是每条记忆独立的字段（默认值 \`settings.default_decay_lambda = 0.1\`），不是全局硬编码。这意味着不同记忆理论上可以有各自不同的衰减速度，而不改公式逻辑。
 
-每次记忆被访问时，\`strengthen()\` 将其强度重置为 \`current_strength + Δ\`（当前值加上一个增量）。这意味着：
+注意公式是**非递归**的：\`current_strength()\` 每次从 \`initial_strength\` 起算，而不是从「上次强度」起算。每次记忆被召回时，\`recall()\` 会调用 \`ForgettingEngine.strengthen(current_strength)\` 把强度加上 \`settings.strengthen_boost = 0.3\`（封顶 \`settings.strength_cap = 1.0\`），再由 \`update_strength()\` 把新值写回 \`initial_strength\` 字段并刷新 \`last_recall\`。这意味着：
 - 频繁被访问的记忆永远不会衰减到零（它们不断被刷新）
 - 从未被再次访问的记忆会按衰减曲线趋近零
 - 衰减速率恒定，不受交互节奏影响
@@ -308,7 +309,7 @@ def effective_lambda(self) -> float:
     confidence: { l0: 0.96, l1: 0.93, l2: 0.90, l3: 0.88 },
     overallConfidence: 0.88,
     l0: 'GlassCortex 目前对消息时间完全无感知——凌晨三点的一条"帮我查个东西"和下午三点的一条"帮我查个东西"，走的是完全相同的认知管线。技术上可以实现「时间敏感」的信号（调整响应详细度、延迟非紧急操作、推迟衰减计算），但项目没有做——不是因为做不到，而是因为三条红线：用户隐私隐私、边际效益模糊、用户状态的可靠检测本身就是未解决问题。',
-    l1: `凌晨三点的消息和下午三点的消息，区别在哪？在你这边——不在系统这边。系统看到的是同一段文本，走的是同一条 \`engine.py:153 generate()\` 管线。它不知道现在几点，不知道你刚醒还是熬了一夜，不知道你是急着要答案还是随手试个功能。
+    l1: `凌晨三点的消息和下午三点的消息，区别在哪？在你这边——不在系统这边。系统看到的是同一段文本，走的是同一条 \`engine.py:371 generate()\` 管线。它不知道现在几点，不知道你刚醒还是熬了一夜，不知道你是急着要答案还是随手试个功能。
 
 这需要改变吗？先想一下如果系统能感知时间，它会做什么：
 
@@ -451,7 +452,7 @@ graph LR
 
 这个轨迹有两面性：**好的方面**——用户花时间使用系统，系统记住了更多关于用户的信息，体验自然提升。**不好的方面**——"成长"不受控制，系统没有"第 N 次对话应该启用 XX 功能"的逻辑。
 
-第一次对话时系统能召回的是一条空列表——\`src/memory/recall.py:42 recall()\` 在 \`top_k\` 条记忆里搜索，如果库是空的，返回的是 \`[]\`。这和第一百次对话时从上千条里召回 10 条用的是一个引擎。区别只在于输入的回溯深度不同，不在于系统"变得更智能"。
+第一次对话时系统能召回的是一条空列表——\`src/memory/recall.py:42 recall()\` 在检索窗口（\`search_k\`）里做语义搜索，如果库是空的，返回的是 \`[]\`。这和第一百次对话时从上千条里召回 10 条用的是一个引擎。区别只在于输入的回溯深度不同，不在于系统"变得更智能"。
 
 ### 什么是隐式成长
 
@@ -459,7 +460,7 @@ GlassCortex 中自然发生的"成长"体现在：
 
 - **召回相关度提升**——记忆越多，\`recall()\` 能匹配到的内容越精准（\`store.py:373 add_episode()\` 累积的条目数增长）
 - **画像厚度增加**——\`profile\` 中的标签云（通过 \`api/routers/profiles.py:30 list_profiles()\` 获取）从空到几十个标签，意图分类的上下文更丰富
-- **衰减轨迹稳定**——第一次对话时没有可衰减的记忆；第一百次对话时，衰减引擎 \`forget.py:32 decay_all()\` 处理的是成百上千条条目，有稳定的"生老病死"节奏
+- **衰减轨迹稳定**——第一次对话时没有可衰减的记忆；第一百次对话时，衰减引擎 \`forget.py:37 decay_all()\` 处理的是成百上千条条目，有稳定的"生老病死"节奏
 - **会话统计累积**——\`TokenLedger\` 记录了每次消费的历史，虽然不影响当前行为，但构成了可追溯的"用户使用史"
 - **错误模式识别**——系统积累了用户在哪些场景下得到不满意的回复的数据（虽然 GlassCortex 没有主动分析这个数据）
 
@@ -518,7 +519,7 @@ GlassCortex 目前所有用户都处在"新手期"——系统不区分用户的
 
 可观测的成长指标（当前已有数据但未展示）：
 
-- **记忆库存量**——\`store.py:157 get_all_episodes()\` 返回全部 \`episodes\` 条目。当前侧边栏只显示了摘要，没有"记忆数量随时间增长的曲线"
+- **记忆库存量**——\`store.py:410 get_all_episodes()\` 返回全部 \`episodes\` 条目。当前侧边栏只显示了摘要，没有"记忆数量随时间增长的曲线"
 - **标签云厚度**——\`api/routers/memory.py\` 的 \`GET /memory/tag-summary\` 端点。如果做成时间线：第一天 0 标签 → 第三十天 50 标签，用户能看到自己的使用轨迹
 - **召回命中率**——\`recall.py\` 的 \`recall()\` 返回结果数 vs 请求的 \`top_k\`。当前没有记录这个比值的历史趋势
 
@@ -565,25 +566,30 @@ GlassCortex 目前所有用户都处在"新手期"——系统不区分用户的
 当前代码里发生了什么：
 
 \`\`\`sql
--- src/memory/schema.sql:5-15 — episodes 表结构
-CREATE TABLE episodes (
+-- src/memory/schema.sql:5-18 — episodes 表结构
+CREATE TABLE IF NOT EXISTS episodes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   content TEXT NOT NULL,
-  importance REAL DEFAULT 0.5,
-  lambda REAL DEFAULT 0.1,  -- ← 每条有自己的衰减率！但全是 0.1
-  created_at REAL,
-  updated_at REAL,
-  faiss_id TEXT
+  timestamp REAL NOT NULL DEFAULT (strftime('%s', 'now')),
+  importance REAL NOT NULL DEFAULT 0.5,
+  initial_strength REAL NOT NULL DEFAULT 1.0,
+  lambda REAL NOT NULL DEFAULT 0.1,  -- ← 每条有自己的衰减率！但默认全是 0.1
+  access_count INTEGER NOT NULL DEFAULT 0,
+  last_recall REAL,
+  faiss_id INTEGER,
+  tier TEXT NOT NULL DEFAULT 'warm',
+  last_consolidated_at REAL,
+  session_id TEXT
 );
 \`\`\`
 
-每条情节（episode）**已经有独立的 \`lambda\` 字段**——理论上可以给永久信息设 0.0（不衰减）、给临时信息设 1.0（快速衰减）。但 \`src/memory/store.py:130 add_episode()\` 的每次调用都只传了 \`settings.default_decay_lambda\`（统一值）。没有 \`category\` 参数、没有 \`ttl\` 参数、没有区分"这是一句偏好"和"这是一个临时指令"的逻辑。
+每条情节（episode）**已经有独立的 \`lambda\` 字段**——理论上可以给永久信息设 0.0（不衰减）、给临时信息设 1.0（快速衰减）。但 \`src/memory/store.py:373 add_episode()\` 的每次调用都只传了 \`settings.default_decay_lambda\`（统一值）。没有 \`category\` 参数、没有 \`ttl\` 参数、没有区分"这是一句偏好"和"这是一个临时指令"的逻辑。
 
-\`forget.py:25 current_strength()\` 的衰减面也对所有情节一视同仁：
+\`forget.py:30 current_strength()\` 的衰减面也对所有情节一视同仁：
 
 > strength = initial × e^(-λ × Δt)
 
-全部走同一套公式，λ 值全是 0.1，区别只在 Δt（距上次访问时间）。
+全部走同一套公式，λ 值默认全是 0.1，区别只在「小时数」（距上次访问的自然时间差换算成小时）。
 
 三类信息本应怎样衰减？
 
@@ -592,7 +598,7 @@ CREATE TABLE episodes (
 | 示例 | 姓名、语言偏好、"我是码农" | "我下周去面试"、一次性地址 | "每天早上要喝咖啡"、周常习惯 |
 | λ 值 | 0.0（永不衰减） | 0.1~1.0（快速归零） | 0.01~0.1（慢衰 + 定期脉冲） |
 | TTL | ∞ | 设定过期时间戳 | 周期长度 × N |
-| 增强策略 | 每次访问强度 +0.1 | 不增强或弱增强 | 周期窗口内自动 +0.3 |
+| 增强策略 | 每次访问强度 +0.3 | 不增强或弱增强 | 周期窗口内自动 +0.3 |
 | 溢出丢弃优先级 | 最低（最后丢） | 最高（先丢） | 中等 |
 
 关键洞察：**问题不在 schema 不在引擎——在调用点没有语义标注。** 一个叫 \`add_episode()\` 的函数接收的是原始字符串，没有信息分类机制。解决这个问题不需要改 \`current_strength()\` 的数学公式，只需要在数据入口处打上标签，引擎自动差异化处理。
@@ -819,7 +825,7 @@ async def store_with_seq(response, seq):
 
 #### 衰减计算的触发时机权衡
 
-\`decay_all()\`（\`forget.py:32\`）当前每次对话后同步执行。批处理模式下有三种触发选择：
+\`decay_all()\`（\`forget.py:37\`）当前每次对话后同步执行。批处理模式下有三种触发选择：
 
 | 触发策略 | 优点 | 缺点 |
 |:-------:|:----|:----|

@@ -1,6 +1,6 @@
 # 交接断点板（Handoff Board）
 
-> 最后更新: 2026-12-13 (Phase 66 Batch 170 Q2-1 收尾已闭环 · 20 术语全部统一)
+> 最后更新: 2026-12-13 (Phase 66 Batch 171 Q2-2 ch6 对照修正已闭环)
 > **规则**：每批 commit 前更新本文件「当前断点」段。新会话首条读本文件即知断点，**无需再记接头暗号**。
 > 快速查看：`make handoff` 打印当前断点段。`make check-docs` 基线会自动浮出 `🔖 当前断点` 行（SessionStart hook 每次重启都跑 → 重启即见，无需记暗号），并在断点板落后于需求日志时告警。
 
@@ -8,14 +8,15 @@
 
 ## 🔖 当前断点（下一步直接做这个）
 
-**Phase 66 Batch 170 — Q2-1 收尾已闭环 ✅** — 8 内容文件：6 术语（溢出/缓存/检索/预算/上下文窗口/成本+定价）统一，正文英文 1 处（ch3:2445 Token budget→Token 预算）+ 首注 40 处（溢出 5/缓存 6/检索 8/预算 6/上下文窗口 4/成本 8/定价 3 章）。代码符号/技术专名保留。对抗审查 0 🔴 / 4 🟠（全修复）/ 6 🟡。tsc 0 · eslint 0 · vitest 1865。L5 拉通（B169+B170）完成。
+**Phase 66 Batch 171 — Q2-2 内容准确性 ch6 对照修正已闭环 ✅** — 1 内容文件（ch6.ts · 43 增 37 删）：4 🔴 事实错误（同步链归属/衰减公式/schema 缺字段/TokenLedger 方法名）+ 行号漂移修正（generate/classify_intent/decay_all/get_all_episodes/add_episode 等）。全部答案 stale、零实现 bug（ADR-003 `initial_strength × e^(-λt)`）。tsc 0 · eslint 0 · vitest 1865。
 
-**Q2-1 术语一致性审计 ✅ 全部闭环** — 20 核心概念统一完成（🔴 5 + 🟠 12 + 🟢 3），B156→B170 共 15 批。
+**Q2-2 内容准确性** — 首章 ch6 已对照闭环，剩余 ch5→ch7→ch8→ch4→ch3→ch1→ch2（上/下）共 8 批（小章热身→大章攻坚）。
 
-**下一步**：Q2-2 内容准确性 / Q2-3 前端架构 / Q4 DevOps / C9 i18n 待用户 sign-off 排批（见 `docs/master-backlog.md` 远期拆解）。
+**下一步**：B172 ch5 层间交互（7 问 · 跨四大支柱接口对照）。
 
 ## 📌 上一步完成
 
+- **Phase 66 Batch 171** — Q2-2 内容准确性 ch6 对照修正。1 内容文件（ch6.ts · 43 增 37 删）：4 🔴 事实错误修正（q6.1 同步链归属、q6.2/q6.5 衰减公式单位/字段/λ、q6.5 schema 缺字段、q6.1 TokenLedger 方法名）+ 行号漂移修正。全部答案 stale、零实现 bug。tsc 0 · eslint 0 · vitest 1865。
 - **Phase 66 Batch 170** — Q2-1 收尾（六术语统一）。8 内容文件：正文英文 1 处 + 首注 40 处（溢出 5/缓存 6/检索 8/预算 6/上下文窗口 4/成本 8/定价 3 章）。代码符号/技术专名保留。含 L5 拉通（B169+B170）+ 对抗审查 0 🔴。
 - **Phase 66 Batch 169** — 相似度统一（Q2-1 🟠 第九项）。7 内容文件：正文英文 similarity →「相似度」2 处 + 首注 7 章（ch1/ch2/ch3/ch4/ch5/ch7/ch8）。30 处代码符号保留。tsc 0 · eslint 0 · vitest 1865。
 - **Phase 66 Batch 168** — 反思统一（Q2-1 🟠 第八项）。3 内容文件：正文英文 reflection/reflect →「反思」0 处（代码符号保留），首次括号「反思（reflection）」3 章（ch1/ch3/ch8）。tsc 0 · eslint 0 · vitest 1865。含 L5 拉通（B167+B168）。
