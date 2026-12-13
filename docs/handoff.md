@@ -21,6 +21,12 @@
 ## 📌 上一步完成
 
 - **Phase 66 Batch 167** — 向量统一（Q2-1 🟠 第七项）。6 内容文件：正文英文 vector →「向量」0 处（4 处代码符号保留），首次括号「向量（vector）」6 章（ch1/ch2/ch3/ch4/ch5/ch7）。tsc 0 · eslint 0 · vitest 1865。
+- **Phase 66 Batch 166** — 嵌入统一（Q2-1 🟠 第六项）。6 内容文件 62 处正文英文 embedding/Embedding →「嵌入」（ch1 16/ch2 30/ch3 1/ch4 6/ch5 6/ch8 3）+ 6 首注；RoPE →「旋转位置编码（RoPE）」。首次括号「嵌入（embedding）」。含 L5 拉通（B165+B166）。
+- **Phase 66 Batch 165** — 遗忘统一（Q2-1 🟠 第五项）。6 内容文件 0 处正文 + 6 首注（正文已全中文）。首次括号「遗忘（forgetting）」。代码符号保留。
+- **Phase 66 Batch 164** — 衰减统一（Q2-1 🟠 第四项）。6 内容文件 0 处正文 + 6 首注。首次括号「衰减（decay）」。含 L5 拉通（B163+B164）。
+- **Phase 66 Batch 163** — 意图统一（Q2-1 🟠 第三项）。8 内容 + 1 工具文件，正文 4 处 + 首注 8 章 + l5-gate 工具链自愈。首次括号「意图（intent）」。
+- **Phase 66 Batch 162** — 事实统一（Q2-1 🟠 第二项）。4 内容文件 50 处正文英文 fact→「事实」+ 3 首注 + 1 typo。首次括号「事实（fact）」。含 L5 拉通（B161+B162）。
+- **Phase 66 Batch 161** — 情节统一（Q2-1 🟠 首项）。4 内容文件 78 处正文英文 episode→「情节」。首次括号「情节（episode）」。
 - **Phase 66 Batch 160** — 计划/规划统一（Q2-1 🔴 第五项 · 第一梯队收尾）。3 内容文件 20 处正文英文 `Plan`/`plan` →「计划」+ 1 处「Plangen」笔误修复。首次括号「计划（plan）」。含 L5 拉通（B158+B159）。
 - **Phase 66 Batch 159** — Token 大小写统一（Q2-1 🔴 第四项）。7 内容文件 733 处脚本批量替换（token 682 + tokens 51 → Token/Tokens），代码符号 379 处 + 脚注 ID 2 处保留。
 - **Phase 66 Batch 158** — 召回统一（Q2-1 🔴 第三项）。8 内容文件 33 处替换：8 首次括号「召回（recall）」+ 25 正文英文 recall/recalled →「召回」。213 处代码符号保留 + RAGAS Context Recall 保留。
