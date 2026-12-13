@@ -51,14 +51,14 @@
 
 → B156 已统一（30 处）：错别字「固话」18 处（**B155 基线表遗漏的第四变体**，q2.7 整节系统性错写）+「巩固」11 处 + 正文英文 consolidation 1 处 →「固化」。代码符号（`consolidation_enabled`/`ConsolidationCore`/`consolidate.py`）保留原样。首次英文括号保留 ch2 q2.7 l1（固化（consolidation））。
 
-**2. 三元组** — 标准：三元组（triple）
+**2. 三元组** — 标准：三元组（triple）✅ B157 已统一
 | 章 | 三元组 | triple |
 |:--:|:--:|:--:|
 | ch1 | 2 | 2 |
-| ch2 | 92 | 52 |
+| ch2 | 92 | 代码符号保留 |
 | ch3-8 | 12 | 0 |
 
-→ ch2 中英混用，其余章已统一中文。统一为「三元组（triple）」。
+→ B157 已统一：ch2 52 行英文 triple 中 50 处为代码符号（`Triple` 类名 + `triple`/`triples`/`ex_triple`/`existing_triples` 变量 + `Triple.from_content()`/`Triple.predicate_key`/`_parse_triples()`/`_dedup_and_store()` 方法/函数名），保留原样；正文英文词仅 1 处（q2.8「每个 triple」→「每个三元组」）+ 首次英文括号标注（q2.1「事实三元组（triple）」）。代码符号保留规则与 #1 固化一致。
 
 **3. Token 大小写** — 标准：Token（首字母大写）
 | 章 | Token | token |
