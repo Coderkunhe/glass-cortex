@@ -1,6 +1,6 @@
 # 交接断点板（Handoff Board）
 
-> 最后更新: 2026-12-14 (Phase 66 Batch 176 Q2-2 ch3 对照修正已闭环)
+> 最后更新: 2026-12-14 (Phase 66 Batch 177 Q2-2 ch1 对照修正已闭环)
 > **规则**：每批 commit 前更新本文件「当前断点」段。新会话首条读本文件即知断点，**无需再记接头暗号**。
 > 快速查看：`make handoff` 打印当前断点段。`make check-docs` 基线会自动浮出 `🔖 当前断点` 行（SessionStart hook 每次重启都跑 → 重启即见，无需记暗号），并在断点板落后于需求日志时告警。
 
@@ -8,14 +8,15 @@
 
 ## 🔖 当前断点（下一步直接做这个）
 
-**Phase 66 Batch 176 — Q2-2 内容准确性 ch3 对照修正已闭环 ✅** — 1 内容文件（ch3.ts · ~45 处修正）：planner.py→planner/intent.py 拆包（3 处）· 意图分类 max_tokens 50→512/temperature 0→0.1 · 行号漂移 ~30 处（intent/plan/replan/config/store/schemas）· Token 成本表 0.1-0.5→200-500 · q3.12 记忆引导规划机制（PlanHistoryRetriever 实体提取+Jaccard 非 embed_fn）。全部答案 stale、零实现 bug（ADR-003）。tsc 0 · eslint 0 · vitest 1865。含 L5 拉通（B175+B176）。
+**Phase 66 Batch 177 — Q2-2 内容准确性 ch1 对照修正已闭环 ✅** — 1 内容文件（ch1.ts · ~55 处修正 · 82 增/137 删）：虚构伪代码清理（_build_system_prompt 五步组装 / _apply_prioritize / normalize_fact / mmr_rerank 旧签名）+ 错误路径（src/web/_context.py、src/recall.py、src/planner.py、SessionState/SessionManager）+ 行号漂移 ~15 处 + 公式错误（composite_score 乘法、MMR lambda 方向颠倒、窗口 64k→4096）+ 模板字段（[时间戳]→[强度]/[置信度]、line→content）。全部答案 stale、零实现 bug（ADR-003）。tsc 0 · eslint 0 · vitest 1865。含对抗审查 16/16 CONFIRMED + 补修 3 处。
 
-**Q2-2 内容准确性** — ch6 + ch5 + ch7 + ch8 + ch4 + ch3 已对照闭环，剩余 ch1→ch2 共 2 批。
+**Q2-2 内容准确性** — ch6 + ch5 + ch7 + ch8 + ch4 + ch3 + ch1 已对照闭环，剩余 ch2 共 1 批。
 
-**下一步**：B177 ch1（大章，Q2-2 收尾前最后两批）。
+**下一步**：B178 ch2（Q2-2 收官批）。⚠️ ch2.ts 已发现残留 `_estimate_tokens` 旧名（:646/:688/:873 行），B178 审计需清理（同 ch1 的 estimate_tokens 公开化改名）。
 
 ## 📌 上一步完成
 
+- **Phase 66 Batch 177** — Q2-2 内容准确性 ch1 对照修正。1 内容文件（ch1.ts · ~55 处修正，82 增/137 删）：虚构伪代码清理（_build_system_prompt 五步组装/_apply_prioritize/normalize_fact/mmr_rerank 旧签名）+ 错误路径（src/web/_context.py、src/recall.py、src/planner.py、SessionState/SessionManager）+ 行号漂移 ~15 处 + 公式错误（composite_score 乘法、MMR lambda 方向颠倒、窗口 64k→4096）+ 模板字段（[时间戳]→[强度]/[置信度]、line→content）。全部答案 stale、零实现 bug。tsc 0 · eslint 0 · vitest 1865。含对抗审查 16/16 CONFIRMED + 补修 3 处。
 - **Phase 66 Batch 176** — Q2-2 内容准确性 ch3 对照修正。1 内容文件（ch3.ts · ~45 处修正）：planner.py→intent.py 拆包 + 意图分类 max_tokens/temperature + 行号漂移 ~30 处 + q3.12 记忆引导规划机制（PlanHistoryRetriever 非 embed_fn）。全部答案 stale、零实现 bug。tsc 0 · eslint 0 · vitest 1865。含 L5 拉通（B175+B176）。
 - **Phase 66 Batch 175** — Q2-2 内容准确性 ch4 对照修正。1 内容文件（ch4.ts · ~50 处修正）：4 类系统性漂移（estimate_tokens 改名 · cache.py→cache/ 拆包 · 意图分类 5 类中文 · EmbeddingCache FAISS+0.95→OrderedDict）+ 单点事实（路由已交付/压缩阈值/max_tokens 128/record_count property/行号漂移/response 调用点/overflow_applied）。全部答案 stale、零实现 bug。tsc 0 · eslint 0 · vitest 1865。
 - **Phase 66 Batch 174** — Q2-2 内容准确性 ch8 对照修正。1 内容文件（ch8.ts · 123 处修正）：planner_max_tokens 128→512 + llm_max_tokens 1024→4096（bugfix 滞后）+ 模型双模型 + 111 处行号漂移 + 对抗审查补修 5 处。全部答案 stale、零实现 bug。tsc 0 · eslint 0 · vitest 1865。含 L5 拉通（B173+B174）。

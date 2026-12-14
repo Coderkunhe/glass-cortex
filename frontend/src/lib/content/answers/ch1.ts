@@ -58,14 +58,14 @@ graph TD
 
 没有普适最优解。选策略取决于你对两个东西的权衡：**你更怕丢重要信息（选 Prioritize），还是更怕丢完整细节（选 Summarize）？如果你两者都不太怕——要的就是简单可靠——FIFO 反而是最好的答案。**
 
-在 GlassCortex 的实现中，默认策略是 Prioritize（按相关度优先），但用户可以在侧边栏随时切换。这个设计决策的底层逻辑是：对于「AI 记忆助手」这个场景，用户更在乎 AI 记得跟当前话题相关的事，而不是公平地记住所有事。
+在 GlassCortex 的实现中，默认策略是 Prioritize（按相关度优先，\`settings.context_overflow_strategy = "prioritize"\`）。Lab 的「上下文」沙箱可通过 \`compare_strategies()\` 一次性对比三种策略的效果。这个设计决策的底层逻辑是：对于「AI 记忆助手」这个场景，用户更在乎 AI 记得跟当前话题相关的事，而不是公平地记住所有事。
 
 > 置信度：0.95`,
     l2: `### 三种策略的代码实现对比
 
-在 GlassCortex 中，溢出策略的纯计算引擎在 \`src/context/overflow_sim.py\` 中实现（~440 行）。它被刻意设计为**纯函数**——不调用 LLM、不写数据库、不产生副作用。这意味着你可以在 Lab 页的沙箱里反复跑而不花一分钱 API 费用。
+在 GlassCortex 中，溢出策略的纯计算引擎在 \`src/context/overflow_sim.py\` 中实现（~320 行）。它被刻意设计为**纯函数**——不调用 LLM、不写数据库、不产生副作用。这意味着你可以在 Lab 页的沙箱里反复跑而不花一分钱 API 费用。
 
-核心函数 \`simulate_overflow()\` 接收三个参数：召回的记忆列表、上下文窗口大小、策略名称。返回 \`OverflowSimResult\`，包含保留的记忆列表、被丢弃/压缩的记忆列表、以及模拟后的 Token 统计。
+核心函数 \`simulate_overflow()\` 接收召回的记忆列表、策略名称、窗口大小、用户输入与可选的固定开销覆盖（\`recalled / strategy / window_size / user_input / base_tokens_override\`）。返回 \`OverflowSimResult\`，包含保留的记忆（\`kept_items\`）、被丢弃的内容预览（\`dropped_items\`）、压缩摘要（\`summary_line\`）以及 Token 统计（\`usage_pct\`、\`wasted_tokens\` 等）。
 
 策略人格化的定义也在同一个文件中：
 
@@ -81,7 +81,7 @@ graph TD
 3. 丢弃的记忆从上下文窗口消失
 4. 如果是 Summarize 策略，压缩后的摘要注入「历史摘要」段
 
-上下文末端的四色分区条（\`src/web/components/_context.py\`）会可视化溢出结果——溢出部分用虚线标注「优化前记忆区 N Tokens（压缩节省 M Tokens）」，让你直观看到溢出帮你省下了多少空间。
+上下文末端的四色分区条（前端 Lab「上下文」Tab 的 \`ContextWindowPanel\`，数据来自 \`src/context/partition.py\` 的 \`compute_partitions()\`）会可视化溢出结果——溢出部分用虚线标注「优化前记忆区 N Tokens（压缩节省 M Tokens）」，让你直观看到溢出帮你省下了多少空间。
 
 ### 三种策略的性能对比
 
@@ -208,7 +208,7 @@ graph TD
 
 输出溢出的本质是 **Token 预算的二象性**——输入和输出在同一物理窗口中竞争。
 
-在 \`src/context/overflow_sim.py\` 的当前实现中，溢出检测 \`simulate_overflow()\` 仅检查 \`total_needed > window_size\`，其中 \`total_needed = system_tokens + recall_tokens + history_tokens + tools_tokens\`。它**没有考虑输出 Token**。这意味着：如果输入刚好塞满窗口，模型输出必定触发截断——但溢出模拟器发现「没有溢出」，因为它在计算时排除了输出。
+在 \`src/context/overflow_sim.py\` 的当前实现中，溢出检测 \`simulate_overflow()\` 只比较「固定开销 + 记忆 Token 之和」与「窗口大小 - 固定开销」之间的余量：先算 \`available = window_size - base_tokens\`，再把记忆项 Token 逐个累加进去，装不下就触发策略处理。它**没有考虑输出 Token**。这意味着：如果输入刚好塞满窗口，模型输出必定触发截断——但溢出模拟器发现「没有溢出」，因为它在计算时排除了输出。
 
 这是一个已知的工程缺口。修正方向是加入 \`output_budget\` 参数：
 
@@ -324,7 +324,7 @@ GlassCortex 目前没有实现这个预测器——TokenLedger 可以告诉你�
 
 最理想的处理阶段。在记忆从存储中取出、还没进入上下文窗口时，就用去重机制过滤。
 
-上文提到的 MMR 算法天然具有去重能力：它计算每条记忆与已选集合的最大相似度，只选与已有记忆足够不同的。在 GlassCortex 中，\`mmr_rerank()\` 函数的 \`lambda\` 参数控制多样性的权重——\`lambda=0.7\` 意味着 70% 看相关度、30% 看多样性。调高 lambda 的去重效果更强，但可能漏掉真正相关的记忆。
+上文提到的 MMR 算法天然具有去重能力：它计算每条记忆与已选集合的最大相似度，只选与已有记忆足够不同的。在 GlassCortex 中，\`mmr_rerank()\` 函数的 \`lambda\` 参数控制多样性的权重——\`lambda=0.7\` 意味着 70% 看相关度、30% 看多样性（\`settings.mmr_lambda\`）。调低 lambda 的去重效果更强（更强调多样性、让召回结果彼此更不同），但也可能漏掉真正相关的记忆。
 
 **第二层：组装阶段检测（执行中纠偏）**
 
@@ -361,8 +361,8 @@ graph TD
     SRC2 --> L1
     SRC3 --> L1
 
-    L1["🏗️ 第一层：召回去重（提前预防）<br/>MMR lambda=0.7 多样性控制<br/>最理想 — 零额外成本"]
-    L1 --> L2["🔍 第二层：组装检测（执行中纠偏）<br/>语义相似度增量比较<br/>✅ 已实现 — deduplicate_candidates() 余弦去重"]
+    L1["🏗️ 第一层：召回去重（提前预防）<br/>deduplicate_candidates + MMR λ=0.7<br/>最理想 — 零额外成本"]
+    L1 --> L2["🔍 第二层：组装检测（执行中纠偏）<br/>语义相似度增量比较<br/>❌ 未实现 — 当前仅召回层去重"]
     L2 --> L3["🗜️ 第三层：对话压缩（事后清理）<br/>compress_message() 多轮合并<br/>最后防线 — 消耗 Token"]
     L3 --> RESULT["✅ 去重后的上下文窗口<br/>三层协同 → 窗口利用率最高"]
 
@@ -383,30 +383,14 @@ graph TD
 \`src/memory/recall.py\` 中的 MMR 实现使用余弦相似度做多样化排序：
 
 \`\`\`python
+# src/memory/recall.py 实际签名（193-265）
 def mmr_rerank(
-    query_embedding: np.ndarray,
-    candidates: list[tuple[str, np.ndarray, float]],  # (id, emb, score)
-    lambda_: float = 0.7,
-    top_k: int = 5,
-) -> list[tuple[str, float]]:
-    selected = []
-    remaining = list(candidates)
-    while len(selected) < top_k and remaining:
-        mmr_scores = []
-        for cand_id, cand_emb, rel_score in remaining:
-            if not selected:
-                mmr = rel_score  # 第一轮仅看相关度
-            else:
-                # max similarity to already selected
-                max_sim = max(
-                    cosine_similarity(cand_emb, sel_emb)
-                    for _, sel_emb, _ in selected
-                )
-                mmr = lambda_ * rel_score - (1 - lambda_) * max_sim
-            mmr_scores.append(mmr)
-        best_idx = np.argmax(mmr_scores)
-        selected.append(remaining.pop(best_idx))
-    return [(sid, sscore) for sid, _, sscore in selected]
+    scored: list[tuple[dict[str, object], float]],  # (item, composite_score)
+    top_k: int,
+    lambda_: float,                                   # settings.mmr_lambda（默认 0.7）
+    reconstruct_fn: Callable[[int], np.ndarray],
+) -> tuple[list[dict[str, object]], list[dict[str, object]]]:  # (selected, dropped)
+    # 首轮取最高分，后续每轮 mmr = lambda_ * score - (1 - lambda_) * max_sim
 \`\`\`
 
 MMR 的去重效果取决于嵌入（embedding）的语义粒度。如果使用的是 \`src/embed.py\` 中的通用嵌入模型（all-MiniLM-L6-v2），两条相似但意图不同的事实（如「用户喜欢 Python」和「用户用 Python 写后端」）可能被判定为重复而误删。这个粒度问题在 Phase 2 的评估中被记录为已知局限，改进方向是使用分层嵌入（事实级 + 话题级）。
@@ -416,7 +400,7 @@ MMR 的去重效果取决于嵌入（embedding）的语义粒度。如果使用�
 \`src/context/overflow_sim.py\` 的 \`simulate_overflow()\` 负责决定哪些记忆进上下文，但它只看 Token 数量不看内容是否重复。如果在策略 Prioritize 模式下，两条高相关的记忆恰好内容重叠，它们会同时被选中进入窗口。
 
 添加组装阶段去重需要：
-1. 在 \`_apply_prioritize()\` 中引入一个去重步骤
+1. 在 \`simulate_overflow()\` 的 Prioritize 分支（当前按 score 降序内联排序）中引入一个去重步骤
 2. 使用与召回层相同的嵌入（避免额外调用）
 3. 对已选记忆做增量去重——选一条检查一条，而不是全部选完再去重
 
@@ -471,7 +455,7 @@ GlassCortex 目前没有实现上下文感知的去重粒度控制——这是 M
 一种可行的研究方向是 **「信息增益」引导的去重**——不是问「这条信息跟已有信息像不像」，而是问「这条信息加入后，模型对用户的理解增加了多少」。信息增益可以基于：
 - 已有的对话历史（在已有知识上是否提供了新的事实或限定条件）
 - 当前查询的嵌入空间覆盖（是否引入了新的语义方向）
-- 事实的同义归类（\`src/memory/triple.py\` 的 \`normalize_fact()\` 可以识别同一事实的不同表达）
+- 事实的同义归类（\`src/memory/dedup.py\` 的 \`deduplicate_candidates()\` 对召回候选做余弦语义去重，\`settings.semantic_dedup_threshold\` 默认 0.92）
 
 **行业实践对比**
 
@@ -563,13 +547,11 @@ GlassCortex 的系统提示词中包含以下指令来应对噪声：
 每条召回记忆的 \`composite_score\` 实际上是一个混合了多种信号的分数。在 GlassCortex 中：
 
 \`\`\`python
-# src/memory/recall.py 中的 composite_score 构成
-composite = (
-    0.4 * similarity        # 语义相关度
-    + 0.3 * confidence      # 事实置信度
-    + 0.2 * recency         # 时效性（越近越高）
-    + 0.1 * importance      # 重要性评分
-)
+# src/memory/recall.py 中的 composite_score 构成（乘法，非加权求和）
+# episode: 语义相似度 × 当前强度 × 重要性
+score = similarity * strength * ep["importance"]
+# fact:    语义相似度 × 置信度
+score = similarity * confidence
 \`\`\`
 
 不同分段的记忆在上下文中的「预期信息密度」不同：
@@ -644,7 +626,7 @@ GlassCortex 目前没有实现这些方法——它们属于 L3 的远期研究�
 - **创意生成任务**（「写一首关于 AI 的诗」）：容忍度很高，甚至从中受益（噪声=灵感）
 - **分析任务**（「对比两种方案的优劣」）：中间地带，需要足够的信息广度但不希望偏航
 
-自适应噪声阈值意味着：根据当前任务的类型动态调整过滤强度。GlassCortex 的 Planner（\`src/planner.py\`）已经对用户意图做了 5 类分类——分类结果可以作为自适应阈值的输入。
+自适应噪声阈值意味着：根据当前任务的类型动态调整过滤强度。GlassCortex 的 Planner（\`src/planner/intent.py\` 的 \`PlannerEngine\`）已经对用户意图做了 5 类分类——分类结果可以作为自适应阈值的输入。
 
 **自适应阈值的设计思路：**
 
@@ -719,7 +701,7 @@ LLM 面对的不一致信息比这更微妙。它不会像人类一样停下来�
 
 这是最自然也最常见的场景。用户在第一轮说「帮我找一款免费的笔记软件」，第二轮又说「预算 500 以内都行」——这两条在字面上矛盾（免费 vs. 500 以内），但 AI 应该理解这是需求的细化而非推翻。
 
-问题在于：\`src/recall.py\` 把两轮对话都召回到上下文时，模型看到的是一条说「免费」、一条说「500」——它在生成答案时必须做选择。大多数模型会悄悄「升级」第一轮的「免费」为第二轮的「500」，然后输出一个偏题的结果。
+问题在于：\`src/memory/recall.py\` 把两轮对话都召回到上下文时，模型看到的是一条说「免费」、一条说「500」——它在生成答案时必须做选择。大多数模型会悄悄「升级」第一轮的「免费」为第二轮的「500」，然后输出一个偏题的结果。
 
 这本身没错——但系统如果没有任何「需求变化标记」，就无法区分这种情况与下面更严重的情况。
 
@@ -965,7 +947,7 @@ Token 化的基本原理是将文本切分为 Token 序列。但不同语言在 
 
 这种差异意味着：**同样的上下文窗口，写中文能容纳的信息量只有英文的 1/3 到 1/2**。如果你的应用同时服务中英文用户，要特别注意这一点——给中文用户预留的窗口上限不是给英文用户的上限。
 
-> 例如 GlassCortex 的 \`_estimate_tokens()\`（\`src/context/overflow_sim.py:53\`）用一个简单的经验公式来估算 Token 数：
+> 例如 GlassCortex 的 \`estimate_tokens()\`（\`src/context/overflow_sim.py:53\`）用一个简单的经验公式来估算 Token 数：
 >
 > \`\`\`python
 > cjk = sum(1 for c in text if "一" <= c <= "鿿")
@@ -989,11 +971,11 @@ Token 化的基本原理是将文本切分为 Token 序列。但不同语言在 
 
 #### 组件一：Token 估算（最相关的逻辑）
 
-\`_estimate_tokens()\` 在 \`src/context/overflow_sim.py:53\` 和 \`src/chat/engine.py:16\`（导入使用）中有双重实现，算法一致：
+\`estimate_tokens()\` 仅在 \`src/context/overflow_sim.py:53\` 定义一次；\`src/chat/engine.py\` 经 \`from src.context.overflow_sim import estimate_tokens\` 导入复用（并非双重实现），算法一致：
 
 \`\`\`python
 # src/context/overflow_sim.py:53-60
-def _estimate_tokens(text: str) -> int:
+def estimate_tokens(text: str) -> int:
     if not text:
         return 1
     cjk = sum(1 for c in text if "一" <= c <= "鿿")
@@ -1002,10 +984,10 @@ def _estimate_tokens(text: str) -> int:
     return max(1, Tokens)
 \`\`\`
 
-这个函数被三处使用：
-1. \`ChatEngine.generate()\` 中估算用户输入和溢出前的 Token 预算（\`engine.py:166-174\`）
-2. 消息压缩逻辑中对比压缩前后的 Token 节省（\`engine.py:268-269\`）
-3. \`OverflowSim.compare_strategies()\` 中模拟不同溢出策略的表现（\`overflow_sim.py:132-254\`）
+这个函数主要被以下几处使用：
+1. \`simulate_overflow()\` 内部估算固定开销与记忆项 Token（\`overflow_sim.py\` 内多处）
+2. \`ChatEngine.generate()\` / \`generate_stream()\` 估算用户输入与丢弃项 Token（\`engine.py:410-419\`、\`515-525\`）
+3. \`ChatEngine.compress_message()\` 对比压缩前后的 Token 节省（\`engine.py:646-647\`）
 
 它的 CJK/非CJK 二分法是一个**足够好但不是精确**的近似——实际 DeepSeek/OpenAI tokenizer 对中文的编码并不是简单的 1/4 比例，不同 Token 对中文字符的覆盖密度随模型变体而不同。但对于溢出模拟和预算预估这类场景，这个误差在可接受范围内。
 
@@ -1020,7 +1002,7 @@ def _estimate_tokens(text: str) -> int:
 
 | 模块 | 多语言风险 | 表现 | 当前状态 |
 |:----:|:---------:|:----|:--------:|
-| \`_estimate_tokens()\` | 精度 | CJK/非CJK 二分法对混合语言文本（如中英夹杂）精度下降 | ⚪ 接受——用于溢出模拟而非精确计费 |
+| \`estimate_tokens()\` | 精度 | CJK/非CJK 二分法对混合语言文本（如中英夹杂）精度下降 | ⚪ 接受——用于溢出模拟而非精确计费 |
 | System prompt | 语言一致性 | \`base_header\` + \`closing\` 是中文字段名+中文指令，英文传入时可能 mismatch | 🟡 未处理——但实际使用以中文为主 |
 | 意图分类 prompt | 输入语言兼容 | 5 类中文定义，英文输入时可能被 LLM 误分类为"探索"或"闲聊" | 🟡 未处理——需要双语言 prompt 或自动检测 |
 | 记忆召回 | 混合注入 | 英文记忆 + 中文当前对话 = 上下文混杂，模型注意力被稀释 | 🟡 未处理——无语言过滤，所有召回一律注入 |
@@ -1172,22 +1154,15 @@ GlassCortex 没有显式的多任务管理层，但它的 Planner 子系统提�
 \`src/planner/intent.py\` 的 \`PlannerEngine.classify_intent()\` 是 GlassCortex 多任务处理的起点：
 
 \`\`\`python
-# src/planner/intent.py:21-24
+# src/planner/intent.py:21
 INTENT_CATEGORIES = ("提问", "指令", "探索", "闲聊", "澄清")
 
-# src/planner/intent.py:159-190（简化）
+# src/planner/intent.py:169-181（简化）
 def classify_intent(self, user_msg: str) -> tuple[IntentResult, dict[str, object]]:
-    """将用户消息分类为 5 种意图之一，附带置信度和原始 LLM 响应。"""
-    prompt = self._build_intent_prompt(user_msg)
-    response = self.llm.chat([{"role": "user", "content": prompt}])
-    category, confidence = self._parse_response(response)
-    result = IntentResult(
-        category=category,
-        confidence=confidence,
-        raw_response=response,
-        timestamp=datetime.now(),
-    )
-    return result, {"prompt": prompt, "raw_response": response}
+    """将用户消息分类为 5 种意图之一，附带置信度和分类理由。"""
+    if not settings.planner_enabled:
+        return IntentResult("提问", 0.0, "Planner 已禁用"), {}
+    return self._classify_via_api(user_msg)  # 内部调 client.chat.completions.create
 \`\`\`
 
 五种意图类型实际上对应了五种"任务类别"：
@@ -1204,8 +1179,8 @@ def classify_intent(self, user_msg: str) -> tuple[IntentResult, dict[str, object
 
 \`\`\`python
 # src/chat/engine.py:166-174（简化）
-user_tokens = _estimate_tokens(user_input)
-dropped_token_sum = sum(_estimate_tokens(d) for d in dropped)
+user_tokens = estimate_tokens(user_input)
+dropped_token_sum = sum(estimate_tokens(d) for d in dropped)
 context_meta["user_message_tokens"] = user_tokens
 context_meta["total_estimated_tokens"] = (
     base_tokens
@@ -1238,18 +1213,18 @@ GlassCortex 缺少的任务隔离机制包括：
 # src/planner/reflection.py — ReflectionEngine 的反思回环
 \`\`\`
 
-这三个高阶组件（\`PlanGenerator\`、\`ReplanDetector\`、\`ReflectionEngine\`）在 \`src/bootstrap.py:173-186\` 中初始化并注册到 \`PlannerEngine\`：
+这三个高阶组件（\`PlanGenerator\`、\`ReplanDetector\`、\`ReflectionEngine\`）在 \`src/bootstrap.py:182-196\` 中初始化并注册到 \`PlannerEngine\`：
 
 \`\`\`python
-# src/bootstrap.py:173-186
+# src/bootstrap.py:182-196
 from src.planner.plan import PlanGenerator
 from src.planner.reflection import ReflectionEngine
 from src.planner.replan import ReplanDetector
-plan_gen = PlanGenerator(store, idx)
+plan_gen = PlanGenerator(store, idx, embed)
 planner.set_plan_generator(plan_gen)
-replan_detector = ReplanDetector(store)
+replan_detector = ReplanDetector(store, idx, embed)
 planner.set_replan_detector(replan_detector)
-reflection_engine = ReflectionEngine(store)
+reflection_engine = ReflectionEngine(store, idx, embed)
 planner.set_reflection_engine(reflection_engine)
 \`\`\`
 
@@ -1422,44 +1397,15 @@ GlassCortex 默认使用 System-First 策略：系统指令在最前面，当前
 
 目前的上下文组装逻辑集中在 \`src/chat/engine.py\` 的 \`_build_system_prompt()\` 方法中。这不是一个独立模块——它是聊天引擎中的一个步骤，跟记忆召回、溢出模拟、回复生成等步骤耦合在一起。
 
-**组装流程（伪代码）：**
+**组装流程（真实实现）：**
 
-\`\`\`python
-# src/chat/engine.py — 上下文组装核心逻辑（简化）
-def _build_system_prompt(self, query: str, session: SessionState) -> str:
-    parts = []
+\`src/chat/engine.py\` 的 \`_build_system_prompt(recalled, context_window_size=4096, context_overflow_strategy="prioritize", doc_chunks=None)\` 只做四步：
+1. 拼 \`base_header\` + \`closing\` 两段固定文本（中文角色 + 记忆引用指令）
+2. 若有文档片段，调用 \`_build_doc_section()\` 格式化为 \`## 文档片段\` 区，并在 \`closing\` 追加「标注来源」指令
+3. 调用 \`simulate_overflow()\` 对召回记忆做溢出处理，把 \`kept_items\` 按 \`kind\` 分组为 episode / fact / summary 三类
+4. 按 System-First 顺序拼接：\`base_header\` → 情节 → 事实 → 摘要 → 文档片段 → \`closing\`
 
-    # Step 1: System 区 — 角色设定 + 规则
-    system_prompt = self._get_base_system_prompt()
-    parts.append(("system", system_prompt))
-
-    # Step 2: Recall 区 — 召回的长期记忆
-    memories = self.recaller.recall(query, top_k=10)
-    # 按 composite_score 降序
-    memories.sort(key=lambda m: m.composite_score, reverse=True)
-    if memories:
-        recall_block = self._format_recall_block(memories)
-        parts.append(("recall", recall_block))
-
-    # Step 3: History 区 — 当前对话历史
-    history = self._format_history(session.messages[-self.max_history:])
-    if history:
-        parts.append(("history", history))
-
-    # Step 4: 溢出检测 + 处理
-    total_tokens = sum(count_tokens(p[1]) for p in parts)
-    output_budget = self.max_tokens
-    available = self.window_size - output_budget
-    if total_tokens > available:
-        result = simulate_overflow(parts, available, strategy=self.overflow_strategy)
-        parts = result.retained_parts
-        # 被丢弃/压缩的部分记录到 OverflowSimResult.dropped_items
-
-    # Step 5: 按 System-First 策略排列
-    system_block = next(p[1] for p in parts if p[0] == "system")
-    non_system = [p[1] for p in parts if p[0] != "system"]
-    return system_block + "\\n\\n".join(non_system) + "\\n\\n用户输入：" + query
-\`\`\`
+注意：该函数**只处理召回记忆，不处理对话历史**——对话历史由 API 层作为独立的 \`user\` 消息传入 \`messages\`，而非拼进 system prompt。
 
 **关键观察：** 当前实现中，排列策略是硬编码的 System-First——调用 \`_build_system_prompt()\` 时没有参数可以切换排序策略。这意味着如果你想让系统切换为 Query-Last 或 Sandwich，必须修改引擎代码。
 
@@ -1470,17 +1416,17 @@ def _build_system_prompt(self, query: str, session: SessionState) -> str:
 \`\`\`python
 @dataclass
 class ContextPartitions:
-    system_tokens: int
-    recall_tokens: int
-    history_tokens: int
-    tools_tokens: int
-    total_tokens: int  # 总和
+    zones: list[ZonePartition]   # system / recalled / history / tools
+    total_tokens: int
     window_size: int
-    output_budget: int
-    remaining: int  # window_size - total_tokens - output_budget
+    usage_pct: float             # 空间利用率
+    overflow_occurred: bool
+    overflow_details: str
+    is_empty: bool
+    recalled_tokens_before: int  # 优化前 recalled zone token 数
 \`\`\`
 
-\`compute_partitions()\` 函数根据各分区实际内容和窗口大小计算剩余预算，并在 \`remaining < 0\` 时触发溢出警告——但触发后具体怎么做（调用哪个策略），由 ChatEngine 决定，不是 Partition 模块的责任。
+\`compute_partitions()\` 从 \`ChatEngine\` 返回的 \`context_meta\` 里取 \`base_tokens\`、\`user_message_tokens\`、\`total_estimated_tokens\`，用 \`recalled = total - base - user\` 反推召回区 Token 并算 \`usage_pct\`。溢出是否发生由 \`context_meta["overflow_applied"]\` 决定（ChatEngine 已调用过 \`simulate_overflow()\`），Partition 模块本身不触发溢出。
 
 ### Lost-in-the-Middle 缓解
 
@@ -1529,7 +1475,7 @@ GlassCortex 目前三个方向都没有实现——lost-in-the-middle 缓解是�
 - **敏感约定**：用户说过的「不要用繁体字」「提到项目 A 时用代称」，这些约束应该在多轮中保持
 - **对话背景**：前几轮建立的共同语境，丢掉会导致模型「失忆」
 
-GlassCortex 的 \`SessionState\` 目前通过 \`messages\` 列表保留完整对话历史，但进入上下文窗口的只是最近一批（由 \`max_history\` 控制）。跨轮传递的「关键记忆」没有独立于对话历史的机制来管理——这是远期记忆固化（四支柱 1.4）的目标之一。
+GlassCortex 的会话层目前没有显式的对话历史数组——跨轮历史依赖记忆召回（episodes）重建，进入上下文窗口的只是召回命中的最近一批。跨轮传递的「关键记忆」没有独立于对话历史的机制来管理——这是远期记忆固化（四支柱 1.4）的目标之一。
 
 **行业对比**
 
@@ -1598,12 +1544,12 @@ graph TD
 | 层级 | 内容 | 携带策略 | 工程实现方式 | 典型 Token 成本（每轮） |
 |:----:|:----|:--------:|:-----------:|:---------------------:|
 | 🏛️ **常驻层** | 系统指令、角色设定、输出格式要求 | **每轮注入** | 随 system prompt 固定携带 | ~500-2000 Token（可缓存） |
-| 📋 **会话层** | 当前用户目标、未完成任务、敏感约定 | **跨轮追踪** | SessionState 维护，按需注入 | ~100-500 Token |
+| 📋 **会话层** | 当前用户目标、未完成任务、敏感约定 | **跨轮追踪** | 会话状态维护，按需注入 | ~100-500 Token |
 | 🗑️ **临时层** | 上一句话的精确措辞、刚用过的中间结果 | **用完即弃** | 滑动窗口自动丢弃最早的消息 | 0 Token（丢弃即释放） |
 
 **常驻层**是最稳定的——系统指令每一轮都原样注入，不需要重新从记忆中召回。这就是为什么系统提示词可以缓存（API 层的 prompt caching 功能对常驻层最有效）。
 
-**会话层**是最微妙的——它介于「永久保留」和「临时丢弃」之间。用户在第二轮说的「不要用繁体字」应该延续到第三轮，但用户第三轮说了「把刚才那段总结一下」，第二轮那条约束不会在显式消息中出现。GlassCortex 的 \`SessionState\` 通过 \`messages\` 数组保留完整历史，但进入上下文窗口的只是最近 N 条——关键约束需要通过独立的「持久化偏好」机制来维护（参考记忆固化引擎 ConsolidationCore（Phase 56）的跨轮偏好维护机制）。
+**会话层**是最微妙的——它介于「永久保留」和「临时丢弃」之间。用户在第二轮说的「不要用繁体字」应该延续到第三轮，但用户第三轮说了「把刚才那段总结一下」，第二轮那条约束不会在显式消息中出现。GlassCortex 的会话层没有显式的消息数组——历史靠记忆召回重建，进入上下文窗口的只是最近召回的一批——关键约束需要通过独立的「持久化偏好」机制来维护（参考记忆固化引擎 ConsolidationCore（Phase 56）的跨轮偏好维护机制）。
 
 **临时层**最有意思——它占用了大部分 Token，但价值最低。第一轮你问「张三的邮箱是什么」，第二轮你问「帮我发邮件给他」——「张三的邮箱是什么」这句话在第二轮已经没有任何信息量，但它还在对话历史里占了 10 个 Token。滑动窗口的首要作用就是把这些「信息衰减为零」的消息清出上下文。
 
@@ -1657,7 +1603,7 @@ def _build_system_prompt(self, recalled, context_window_size=4096, ...):
     return "\\n".join(lines), context_meta_dict
 \`\`\`
 
-这暴露了一个关键问题：**\`_build_system_prompt()\` 只处理召回记忆，不处理对话历史**。对话历史由 \`api/routers/chat.py\` 的路由层管理（每轮对话从 SessionManager 中读取历史消息列表拼入 API 调用），而 \`_build_system_prompt()\` 对历史的存在一无所知。
+这暴露了一个关键问题：**\`_build_system_prompt()\` 只处理召回记忆，不处理对话历史**。对话历史并没有被显式管理——\`api/routers/chat.py\` 每轮只接收单条 \`user_input\`，跨轮历史靠记忆召回重建，而 \`_build_system_prompt()\` 对显式的对话历史一无所知。
 
 这意味着「会话层信息」的维护在两个模块之间都没有落脚点：
 - 引擎层的 \`_build_system_prompt()\` 不感知历史——它的入参只有 \`recalled\` 列表，不含对话消息
@@ -1689,10 +1635,10 @@ class ContextPartitionsV2:
 |:--------:|:------------:|:--------:|:---------:|:----------:|:----------:|
 | 系统指令 | 800 | 常驻（可缓存） | 800 | 800 | 800 |
 | 当前输入 | 50 | 新注入 | 50 | 50 | 50 |
-| 对话历史 | 150/条 | 滑动窗口（上限 20 条） | 150 | 2,000（20 条） | 2,000（截断） |
+| 对话历史 | 150/条 | 滑动窗口（示意，GlassCortex 无显式历史） | 150 | 2,000（20 条） | 2,000（截断） |
 | 用户偏好 | ~0（无独立机制） | — | 0 | 0 | 0 |
 
-关键数字：**20 条历史消息约 2,000 Token**——听起来不多，但注意这已经占 64k 窗口的 \~3%。在长对话中（50+ 轮），如果不做截断，历史区可以膨胀到 7,500+ Token（>10%）。滑动窗口的截断阈值直接决定了这个数字的下限。
+关键数字：**20 条历史消息约 2,000 Token**——在 GlassCortex 的 4096 Token 窗口（\`settings.context_window_size\`）里已经占掉近一半。在长对话中（50+ 轮），如果不做截断，历史区会迅速膨胀并顶穿窗口。滑动窗口的截断阈值直接决定了这个数字的下限。
 
 > 置信度：0.90`,
     l3: `### 跨轮携带的三个深层问题
@@ -1880,7 +1826,7 @@ class OverflowSimResult:
 \`\`\`python
 @dataclass
 class TokenUsage:
-    call_point: str         # generate / recall / compress / classify
+    call_point: str         # chat / compression / planner / fact_extraction 等
     prompt_tokens: int      # 输入 Token 数
     completion_tokens: int  # 输出 Token 数
     timestamp: float        # 调用时间戳
@@ -2030,7 +1976,7 @@ graph LR
 |:----:|:--------:|:---------:|:--------------:|
 | system | 自然语言指令 + 结构化分区头 | 中 | ~20% |
 | recalled | 结构化块（情节/事实/summary 标签 + 分隔符） | 高 | ~30% |
-| history | 原始对话文本 | 低 | ~40% |
+| history | 当前用户输入（非多轮历史） | 低 | 随输入浮动 |
 | tools | 函数调用 JSON | 高 | ~10% |
 
 ### 计量数据中的编码效率
@@ -2038,8 +1984,8 @@ graph LR
 \`TokenLedger\`（src/token_ledger.py:34）记录每次 LLM 调用的 Token 明细。根据实际计量：
 
 - 系统提示词中，结构化分区头（\`## 对话记忆\`、\`## 已知事实\`）仅占约 5-10 Token，对总成本的贡献极小
-- 召回记忆块使用统一模板：每条情节被包裹在 \`- [时间戳] 内容\` 的结构中，结构化元信息约占总成本的 2-3%
-- 对话历史是纯非结构化文本，占 Token 消耗的大头（~40%），但这是无法压缩的——用户怎么说，你就得怎么记
+- 召回记忆块使用统一模板：每条情节被包裹在 \`- [强度: {strength:.2f}] {content}\`（事实为 \`- [置信度: {confidence:.2f}] {content}\`）的结构中，结构化元信息约占总成本的 2-3%
+- 当前用户输入（history 区映射）是纯非结构化文本，占 Token 消耗的大头，但这是无法压缩的——用户怎么说，你就得怎么记
 
 ### 结构化的隐藏成本
 
@@ -2048,7 +1994,7 @@ graph LR
 **工程结论**：结构化编码的 Token 效率优势在**高频调用场景**（每次节省 10-50 Token，累积数百轮）才显著。在低频场景，直接使用自然语言更简单可靠。
 
 - \`ContextPartitions\` 分区模型：src/context/partition.py:34-80
-- \`_build_system_prompt()\` 混合格式组装：src/chat/engine.py:111-205
+- \`_build_system_prompt()\` 混合格式组装：src/chat/engine.py:111-204
 - \`TokenUsage\` 计量结构：src/token_ledger.py:10-30`,
     l3: `结构化 vs 非结构化编码的选择牵涉几个深层议题。
 
@@ -2275,10 +2221,9 @@ def compile_system_prompt(intent: str, memories: list, tools: list) -> str:
 
 合计约 900+ Token 的 system prompt（不含对话中的记忆追加部分）。每轮对话至少为这些 prompt 支付 900 Token 的输入成本。
 
-在 64k 窗口中共占比 ~1.4%，不高。但注意：
-1. 如果未来再加 5 个功能，可能翻倍到 2000+ Token（~3% 窗口）
-2. 对于本地小模型（8k 窗口），900 Token 已经占掉 ~11% ——压力大很多
-3. 对话外的事实抽取和意图分类每次调用都带整段 prompt → 累积成本最高
+在 GlassCortex 的 4096 Token 窗口（\`settings.context_window_size\`）中共占比 ~22%，已相当可观。但注意：
+1. 如果未来再加 5 个功能，可能翻倍到 2000+ Token（近 50% 窗口）
+2. 对话外的事实抽取和意图分类每次调用都带整段 prompt → 累积成本最高
 
 ### 膨胀检测指标
 
@@ -2334,7 +2279,7 @@ def compile_system_prompt(intent: str, memories: list, tools: list) -> str:
 | Dspy | LLM 生成的 prompt 自动优化 | 编译层 | 自动压缩 |
 | **GlassCortex** | **硬编码拼接 \`_build_system_prompt()\`** | **引擎层** | **无动态性** |
 
-GlassCortex 目前处于「简单拼接」阶段——没有分层、没有按需注入、没有膨胀监控。这与项目对 system prompt 的当前需求规模是匹配的（900+ Token，占 64k 窗口的 ~1.4%），但如果项目扩展到多模型路由（本地 + 云端混合）、多语言支持、工具调用等场景，膨胀治理将成为刚性需求。
+GlassCortex 目前处于「简单拼接」阶段——没有分层、没有按需注入、没有膨胀监控。这与项目对 system prompt 的当前需求规模是匹配的（900+ Token，占 4096 窗口的 ~22%），但如果项目扩展到多模型路由（本地 + 云端混合）、多语言支持、工具调用等场景，膨胀治理将成为刚性需求。
 
 > 置信度：0.85
 
@@ -2437,8 +2382,8 @@ Google 和斯坦福的联合研究团队在 2023 年发表了这一现象的正�
 当前设计没有专门针对 lost-in-the-middle 的缓解——没有一个机制说"把最重要的 3 条记忆放到开头"或"在中间区域重复关键信息"。这属于远期上下文治理规划的内容。
 
 - 上下文分区排序：src/context/partition.py:34-80
-- 系统提示词组装：src/chat/engine.py:111-205
-- 溢出策略三方案：src/context/overflow_sim.py:113-299`,
+- 系统提示词组装：src/chat/engine.py:111-204
+- 溢出策略三方案：src/context/overflow_sim.py:113-297`,
     l3: `「迷失中间」问题牵涉到 LLM 架构的深层次设计取舍。
 
 ### 模型差异：不是所有模型都一样
@@ -2573,7 +2518,7 @@ GlassCortex 当前采用了 **Markdown 风格的自然语言**——\\\`\\\`_bui
 当前项目采用 **简易 Markdown 样式**：
 
 \`\`\`python
-# src/chat/engine.py:111-205（关键段落）
+# src/chat/engine.py:111-204（关键段落）
 lines = ["你是一个有记忆的 AI 助手。", ""]
 # 三区独立注入
 if kept_episodes:
@@ -2710,7 +2655,7 @@ System Prompt 的优先级是硬性的。模型在训练阶段就已经被训练
 
 **最外层：API 消息层级**
 \`\`\`python
-# src/chat/engine.py:179-184
+# src/chat/engine.py:424-432
 response = self.client.chat.completions.create(
     model=...,
     messages=[
@@ -2736,7 +2681,7 @@ response = self.client.chat.completions.create(
 当前用户偏好（如 temperature、输出长度、模型选择）通过 \`generate()\` 的参数传入：
 
 \`\`\`python
-# src/chat/engine.py:186
+# src/chat/engine.py:431
 temperature=temperature if temperature is not None else settings.llm_temperature,
 \`\`\`
 
@@ -2872,7 +2817,7 @@ graph TD
 
 **第一层：按类型分区（粗粒度话题聚类）**
 
-\`_build_system_prompt()\` 在 src/chat/engine.py:117-134 中按类型组装：
+\`_build_system_prompt()\` 在 src/chat/engine.py:166-183 中按类型组装：
 
 \`\`\`python
 # 三区独立注入，每区按召回引擎的输出顺序
@@ -2892,7 +2837,7 @@ if kept_summaries:
 
 **第二层：区内按综合分排序（隐式混合）**
 
-每区内的顺序由 \`RecallEngine.recall()\` 决定（src/memory/recall.py:95）：
+每区内的顺序由 \`RecallEngine.recall()\` 决定（src/memory/recall.py:108）：
 
 \`\`\`python
 scored.sort(key=lambda x: x[1], reverse=True)  # 按 composite_score 降序
@@ -2909,7 +2854,7 @@ scored.sort(key=lambda x: x[1], reverse=True)  # 按 composite_score 降序
 
 **第三层：MMR 多样性重排（话题内的反聚集）**
 
-\`mmr_rerank()\` 在 src/memory/recall.py:140-212 中通过 MMR 算法避免候选集中在单一话题：
+\`mmr_rerank()\` 在 src/memory/recall.py:193-265 中通过 MMR 算法避免候选集中在单一话题：
 
 \`\`\`python
 MMR = λ·rel(c) - (1-λ)·max_sim(c, S)  # λ=1 纯相关，λ=0 纯多样
@@ -3009,7 +2954,7 @@ GlassCortex 做了第 1 层（SQLite 到字符串的转换），但第 2 和第 
 关键代码调用链：
 
 \`\`\`python
-# src/memory/recall.py:42-128 — RecallEngine.recall()
+# src/memory/recall.py:42-150 — RecallEngine.recall()
 # 1. Embedding
 vec = self.embed(query)
 # 2. FAISS 搜索
@@ -3020,7 +2965,7 @@ episodes = self.store.get_episodes_by_faiss_id(faiss_ids)
 scored.sort(key=lambda x: x[1], reverse=True)
 \`\`\`
 
-在步骤 3 中，\`store.get_episodes_by_faiss_id()\` 返回的是 SQLite 中存储的 \`line\` 字段——这个字段存储的就是原始对话文本。**这里的"水合"只是 SQLite 字段到 Python 字符串的转换，复杂度为零。**
+在步骤 3 中，\`store.get_episodes_by_faiss_id()\` 返回的是 SQLite 中存储的 \`content\` 字段——这个字段存储的就是原始对话文本。**这里的"水合"只是 SQLite 字段到 Python 字符串的转换，复杂度为零。**
 
 步骤 4 排序后的结果直接传给 \`_build_system_prompt()\`，后者将这些字符串组装到系统提示中。没有任何中间压缩层需要解压。
 
