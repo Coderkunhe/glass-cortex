@@ -94,7 +94,7 @@
 ## ⚠️ 下批前必做
 
 - **I-159 已修复** ✅：损坏 `documents.usearch` → `get_document_index` magic 校验 + 删除重建。E2E 跑通验证方式：`DOCUMENTS__ENABLED=1 DOCUMENTS__RAG_GROUNDING_ENABLED=1` 起后端 → `make check-grounding`。
-- **L5 拉通**：B169+B170 拉通完成，checkpoint 已复位。Q2-1 20 术语全部统一，下一阶段（Q2-2 内容准确性 / Q2-3 前端架构 / Q4 DevOps / C9 i18n）待用户 sign-off 排批。
+- **L5 拉通**：Phase 66 Batch 179 + Phase 73 Batch 1 已拉通，checkpoint 已复位。下批 Phase 73 Batch 2 无需重复 L5（下一轮 L5 在 Batch 2 之后第 2 批触发）。
 - **前端提交先起后端**：`check-theme`/`check-coordination`（Playwright）只自启 Next dev(:3000)，**不启后端**。先 `PYTHONPATH=. HF_HUB_OFFLINE=1 ./venv/bin/uvicorn api.main:app --port 8000` 等 `/health` 200，否则 `ERR_CONNECTION_REFUSED` 判 FAIL。
 
 ## 🗺️ 剩余远期（4 项）
