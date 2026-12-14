@@ -18,9 +18,9 @@ vi.mock("@/lib/api/client", async (importOriginal) => {
 
 // Mock PasswordGate — render a test button that simulates auth success
 vi.mock("@/components/admin/PasswordGate", () => ({
-  default: ({ onSuccess }: { onSuccess: () => void }) => (
+  default: ({ onSuccess }: { onSuccess: (key: string) => void }) => (
     <div data-testid="password-gate">
-      <button onClick={onSuccess} data-testid="mock-auth-btn">
+      <button onClick={() => onSuccess("test-key")} data-testid="mock-auth-btn">
         模拟认证
       </button>
     </div>
@@ -250,6 +250,18 @@ describe("AdminShell", () => {
         expect(screen.getByText("AI 工程协作")).toBeInTheDocument();
       });
     });
+
+    it("stores API key + auth flag in sessionStorage after auth", async () => {
+      renderShell(false);
+      fireEvent.click(screen.getByTestId("mock-auth-btn"));
+
+      await waitFor(() => {
+        expect(screen.getByText("AI 工程协作")).toBeInTheDocument();
+      });
+      // 管理员登录后 key 落 sessionStorage，供 client.ts 后续请求带 X-API-Key
+      expect(sessionStorage.getItem("gm-api-key")).toBe("test-key");
+      expect(sessionStorage.getItem(AUTH_KEY)).toBe("1");
+    });
   });
 
   describe("top bar", () => {
@@ -443,6 +455,8 @@ describe("AdminShell", () => {
         expect(screen.getByTestId("password-gate")).toBeInTheDocument();
       });
       expect(sessionStorage.getItem(AUTH_KEY)).toBeNull();
+      // 登出同时清除 API key，避免残留 key 泄漏到后续请求
+      expect(sessionStorage.getItem("gm-api-key")).toBeNull();
     });
   });
 

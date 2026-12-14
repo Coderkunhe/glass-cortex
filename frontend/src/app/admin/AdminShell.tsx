@@ -25,7 +25,7 @@ import DailyPanel from "@/components/admin/DailyPanel";
 import RequirementsLogPanel from "@/components/admin/RequirementsLogPanel";
 import DocViewer from "@/components/admin/DocViewer";
 import SearchModal from "@/components/admin/SearchModal";
-import { api } from "@/lib/api/client";
+import { api, setApiKey, clearApiKey } from "@/lib/api/client";
 import { flattenDocs } from "@/lib/content/docSearch";
 import type { DocListItem, DocContentResponse } from "@/lib/api/types";
 
@@ -118,6 +118,7 @@ export default function AdminShell() {
 
   /** 退出登录 */
   const handleLogout = useCallback(() => {
+    clearApiKey();
     sessionStorage.removeItem(AUTH_KEY);
     setAuthed(false);
     setActiveTab("health");
@@ -125,8 +126,9 @@ export default function AdminShell() {
     setDocContent(null);
   }, []);
 
-  /** 认证成功回调 */
-  const handleAuthSuccess = useCallback(() => {
+  /** 认证成功回调 — 写入 API key（供请求带 X-API-Key）+ 认证标记 */
+  const handleAuthSuccess = useCallback((key: string) => {
+    setApiKey(key);
     sessionStorage.setItem(AUTH_KEY, "1");
     setAuthed(true);
   }, []);

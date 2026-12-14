@@ -978,4 +978,98 @@ describe("api client", () => {
       expect(mockFetch).toHaveBeenCalledTimes(1);
     });
   });
+
+  // ── X-API-Key header injection (Phase 73 Batch 4) ──────────────────
+  // 管理员登录后 key 存 sessionStorage，doFetch 统一在所有请求（含 multipart）
+  // 携带 X-API-Key；访客（无 key）不携带。
+
+  describe("X-API-Key header injection", () => {
+    beforeEach(() => {
+      sessionStorage.clear();
+    });
+
+    it("does not attach X-API-Key when no key is stored", async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({ service: "glasscortex", version: "1.0", status: "ok" }),
+      });
+
+      await api.ping();
+
+      const [, init] = mockFetch.mock.calls[0];
+      expect(init.headers).toBeDefined();
+      expect((init.headers as Record<string, string>)["X-API-Key"]).toBeUndefined();
+    });
+
+    it("attaches X-API-Key from sessionStorage on JSON requests", async () => {
+      sessionStorage.setItem("gm-api-key", "secret-123");
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({ total_tokens: 0, by_call_point: {} }),
+      });
+
+      await api.getTokens();
+
+      const [, init] = mockFetch.mock.calls[0];
+      expect((init.headers as Record<string, string>)["X-API-Key"]).toBe("secret-123");
+      expect((init.headers as Record<string, string>)["Content-Type"]).toBe("application/json");
+    });
+
+    it("attaches X-API-Key on multipart upload without setting Content-Type", async () => {
+      sessionStorage.setItem("gm-api-key", "secret-123");
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({ document_id: 1, filename: "a.txt", chunk_count: 1 }),
+      });
+
+      const file = new File(["x"], "a.txt", { type: "text/plain" });
+      await api.uploadDocument(file);
+
+      const [, init] = mockFetch.mock.calls[0];
+      const headers = init.headers as Record<string, string>;
+      expect(headers["X-API-Key"]).toBe("secret-123");
+      // multipart 上传不能手动设 Content-Type——浏览器生成 boundary
+      expect(headers["Content-Type"]).toBeUndefined();
+    });
+
+    it("leaves multipart headers undefined when no key (existing behaviour)", async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({ document_id: 1, filename: "a.txt", chunk_count: 1 }),
+      });
+
+      const file = new File(["x"], "a.txt", { type: "text/plain" });
+      await api.uploadDocument(file);
+
+      const [, init] = mockFetch.mock.calls[0];
+      expect(init.headers).toBeUndefined();
+    });
+  });
+
+  // ── verifyKey (Phase 73 Batch 4) ────────────────────────────────────
+  // 管理员登录时向受保护的 /admin/health 探测 key 有效性。
+
+  describe("verifyKey", () => {
+    it("returns true on 2xx and sends X-API-Key", async () => {
+      mockFetch.mockResolvedValueOnce({ ok: true });
+
+      await expect(api.verifyKey("secret-key")).resolves.toBe(true);
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining("/admin/health"),
+        expect.objectContaining({ headers: { "X-API-Key": "secret-key" } }),
+      );
+    });
+
+    it("returns false on 401 (invalid key)", async () => {
+      mockFetch.mockResolvedValueOnce({ ok: false, status: 401 });
+
+      await expect(api.verifyKey("bad-key")).resolves.toBe(false);
+    });
+
+    it("returns false on network error", async () => {
+      mockFetch.mockRejectedValueOnce(new TypeError("fetch failed"));
+
+      await expect(api.verifyKey("any-key")).resolves.toBe(false);
+    });
+  });
 });

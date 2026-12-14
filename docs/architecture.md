@@ -531,6 +531,7 @@
 | API — X-API-Key 认证 | ✅ 完成 | 2026-12-14 | `api/dependencies.py` `require_api_key` + `ApiKeyDep`（fail-open + `secrets.compare_digest` 常量时间比较）· 6 router 11 处管理/写端点加 `dependencies=[ApiKeyDep]`（documents/memory/session/profiles/traces/admin）· `.env.example` 加认证段 — Phase 73 Batch 1 |
 | API — LLM 端点限流 | ✅ 完成 | 2026-12-14 | `api/rate_limit.py` `require_rate_limit`（内存滑动窗口 + 按 IP + `threading.Lock` + fail-open）· 3 router 6 端点加 `dependencies=[RateLimitDep]`（/chat · /documents/ask · /planner classify/generate-plan/detect-replan/reflect）· `.env.example` 加 `RATE_LIMIT_RPM` — Phase 73 Batch 2 |
 | API — 访客 /chat 不持久化 | ✅ 完成 | 2026-12-14 | `api/dependencies.py` `is_guest()`（认证启用且无有效 key → True，复用 `GLASSCORTEX_API_KEY` + `secrets.compare_digest`）· `api/routers/chat.py` 访客非流式走 `generate()`（纯生成，跳过 episode/fact/trace）、流式跳过 `store_response`、plan 落库加 `not guest` 门 · `.env.example` 补访客语义 — Phase 73 Batch 3 |
+| 前端 — API Key 请求带 key | ✅ 完成 | 2026-12-14 | `frontend/src/lib/api/client.ts` `getApiKey/setApiKey/clearApiKey` + `verifyKey`，`doFetch` 统一注入 `X-API-Key`（JSON/multipart 均带）· `PasswordGate.tsx` 移除 `NEXT_PUBLIC_ADMIN_PASSWORD`/`Coder@9527` 改服务端 `verifyKey` 探测 `/admin/health` · `AdminShell.tsx` 登录存/登出清 key · `.env.example` 移除 `NEXT_PUBLIC_ADMIN_PASSWORD` — Phase 73 Batch 4 |
 
 ## 架构决策记录
 

@@ -122,9 +122,33 @@ async function doFetch(path: string, options: RequestInit = {}): Promise<Respons
   // 其余请求仍默认 JSON。
   const isMultipart =
     typeof FormData !== "undefined" && options.body instanceof FormData;
-  const headers = isMultipart
-    ? options.headers
-    : { "Content-Type": "application/json", ...options.headers };
+
+  // 管理员登录后（sessionStorage 存有 key）所有请求统一携带 X-API-Key，
+  // 使主人的 /chat 不被后端判为「访客」、管理/写端点免 401。访客无 key 不携带。
+  const apiKey = getApiKey();
+
+  let headers: HeadersInit | undefined = options.headers;
+  if (apiKey || !isMultipart) {
+    // 需要合并时把 HeadersInit 归一成普通对象，再按需注入 key / 默认 JSON 头。
+    const record: Record<string, string> = {};
+    if (options.headers) {
+      if (options.headers instanceof Headers) {
+        options.headers.forEach((value, name) => {
+          record[name] = value;
+        });
+      } else if (Array.isArray(options.headers)) {
+        for (const [name, value] of options.headers) record[name] = value;
+      } else {
+        Object.assign(record, options.headers);
+      }
+    }
+    if (!isMultipart && !record["Content-Type"]) {
+      record["Content-Type"] = "application/json";
+    }
+    if (apiKey) record["X-API-Key"] = apiKey;
+    headers = record;
+  }
+
   const res = await fetch(url, { ...options, headers });
 
   if (!res.ok) {
@@ -178,12 +202,75 @@ function buildQuery(params: Record<string, string | number | undefined>): string
   return `?${qs}`;
 }
 
+// ── API Key 存储（Phase 73 Batch 4）──────────────────────────────────
+// 管理员在 /admin 登录输入 key（= 后端 GLASSCORTEX_API_KEY），存 sessionStorage；
+// doFetch 统一读取并注入 X-API-Key header。sessionStorage 关 tab 即清，符合
+// 单管理员安全工具定位。所有读写均 SSR/隐私模式安全（无 window 或抛错 → 空值/静默）。
+
+/** sessionStorage 键 — 管理员 API Key */
+export const API_KEY_STORAGE_KEY = "gm-api-key";
+
+/** 读取管理员 API Key。无 window（SSR）或存储不可用时返回空串。 */
+export function getApiKey(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    return window.sessionStorage.getItem(API_KEY_STORAGE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** 写入管理员 API Key（登录成功后调用）。 */
+export function setApiKey(key: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(API_KEY_STORAGE_KEY, key);
+  } catch {
+    // 隐私模式/禁用存储 → 静默，请求退化为无 key（访客）
+  }
+}
+
+/** 清除管理员 API Key（登出调用）。 */
+export function clearApiKey(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.removeItem(API_KEY_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+/** 校验管理员输入的 API Key——向受保护的 /admin/health 发一次探测请求。
+ *
+ *  返回 true = key 有效（或后端 fail-open 未启用认证，任意 key 均 200）；
+ *  false = key 无效（401）或网络失败。网络失败视为无效：宁可拒绝登录，
+ *  也不把后端不可达误判为认证通过。
+ *
+ *  此函数直接 fetch，不套 request 的 30s 超时与重试，也绕过 doFetch 的
+ *  sessionStorage key 注入——登录校验必须用「刚输入的 key」，而非旧 key。
+ */
+async function verifyKey(key: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${BASE_URL}/admin/health`, {
+      headers: { "X-API-Key": key },
+      signal: AbortSignal.timeout(15_000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export const api = {
   /** Service identity / ping */
   ping: () => request<{ service: string; version: string; status: string }>("/"),
 
   /** Health check — 5-component status */
   health: () => request<HealthResponse>("/health"),
+
+  /** Phase 73 Batch 4 — 校验管理员输入的 API Key（/admin 登录探测受保护的
+   *  /admin/health，200=有效、401=无效、网络失败=无效）。 */
+  verifyKey,
 
   /** Send a chat message — full pipeline. Pass { signal } to enable abort.
    *  Timeout: 300s (aligned with nginx proxy_read_timeout, backend llm_timeout=120s). */
