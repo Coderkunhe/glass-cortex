@@ -13,9 +13,9 @@ vi.mock("@/lib/api/client", () => ({
 function renderGate() {
   const onSuccess = vi.fn();
   const result = render(<PasswordGate onSuccess={onSuccess} />);
-  const getInput = () => screen.getByPlaceholderText("输入 API Key") as HTMLInputElement;
+  const getInput = () => screen.getByPlaceholderText("输入密码") as HTMLInputElement;
   const getSubmitBtn = () => screen.getByTestId("admin-submit") as HTMLButtonElement;
-  const getToggleBtn = () => screen.getByRole("button", { name: /显示 API Key|隐藏 API Key/ });
+  const getToggleBtn = () => screen.getByRole("button", { name: /显示密码|隐藏密码/ });
   return { onSuccess, getInput, getSubmitBtn, getToggleBtn, ...result };
 }
 
@@ -34,7 +34,7 @@ describe("PasswordGate", () => {
     it("renders the title and description", () => {
       renderGate();
       expect(screen.getByText("AI 工程协作管理面板")).toBeInTheDocument();
-      expect(screen.getByText("请输入 API Key 以继续")).toBeInTheDocument();
+      expect(screen.getByText("请输入密码以继续")).toBeInTheDocument();
     });
 
     it("renders password input with autofocus", () => {
@@ -77,10 +77,10 @@ describe("PasswordGate", () => {
 
     it("updates aria-label on toggle", () => {
       const { getToggleBtn } = renderGate();
-      expect(getToggleBtn().getAttribute("aria-label")).toBe("显示 API Key");
+      expect(getToggleBtn().getAttribute("aria-label")).toBe("显示密码");
 
       fireEvent.click(getToggleBtn());
-      expect(getToggleBtn().getAttribute("aria-label")).toBe("隐藏 API Key");
+      expect(getToggleBtn().getAttribute("aria-label")).toBe("隐藏密码");
     });
   });
 
@@ -105,7 +105,7 @@ describe("PasswordGate", () => {
       fireEvent.click(getSubmitBtn());
 
       await waitFor(() =>
-        expect(screen.getByText("API Key 错误，请重试")).toBeInTheDocument()
+        expect(screen.getByText("密码错误，请重试")).toBeInTheDocument()
       );
       expect(onSuccess).not.toHaveBeenCalled();
       expect(getInput().className).toMatch(/border-red-500/);
@@ -119,7 +119,7 @@ describe("PasswordGate", () => {
       fireEvent.click(getSubmitBtn());
 
       await waitFor(() =>
-        expect(screen.getByText("API Key 错误，请重试")).toBeInTheDocument()
+        expect(screen.getByText("密码错误，请重试")).toBeInTheDocument()
       );
       expect(onSuccess).not.toHaveBeenCalled();
     });
@@ -140,11 +140,11 @@ describe("PasswordGate", () => {
       fireEvent.change(getInput(), { target: { value: "wrong" } });
       fireEvent.click(getSubmitBtn());
       await waitFor(() =>
-        expect(screen.getByText("API Key 错误，请重试")).toBeInTheDocument()
+        expect(screen.getByText("密码错误，请重试")).toBeInTheDocument()
       );
 
       fireEvent.change(getInput(), { target: { value: "new attempt" } });
-      expect(screen.queryByText("API Key 错误，请重试")).not.toBeInTheDocument();
+      expect(screen.queryByText("密码错误，请重试")).not.toBeInTheDocument();
       expect(getInput().className).not.toMatch(/border-red-500/);
     });
 
@@ -156,7 +156,7 @@ describe("PasswordGate", () => {
       fireEvent.click(getSubmitBtn());
 
       await waitFor(() =>
-        expect(screen.getByText("API Key 错误，请重试")).toBeInTheDocument()
+        expect(screen.getByText("密码错误，请重试")).toBeInTheDocument()
       );
       const card = document.querySelector(".rounded-gm-xl");
       expect(card?.className).toMatch(/animate-\[shake_0\.4s_ease-in-out\]/);

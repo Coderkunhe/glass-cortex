@@ -1,6 +1,6 @@
 # 交接断点板（Handoff Board）
 
-> 最后更新: 2026-12-14 (Phase 73 安全硬化四批全部完成 · Batch 4 前端带 key)
+> 最后更新: 2026-12-14 (Phase 73 安全硬化完成 · Batch 5 文案收尾 + Cloudflare 部署注意项 · L5 拉通复位)
 > **规则**：每批 commit 前更新本文件「当前断点」段。新会话首条读本文件即知断点，**无需再记接头暗号**。
 > 快速查看：`make handoff` 打印当前断点段。`make check-docs` 基线会自动浮出 `🔖 当前断点` 行（SessionStart hook 每次重启都跑 → 重启即见，无需记暗号），并在断点板落后于需求日志时告警。
 
@@ -8,7 +8,7 @@
 
 ## 🔖 当前断点（下一步直接做这个）
 
-**Phase 73 安全硬化 — 四批全部完成（Batch 1 认证 · Batch 2 限流 · Batch 3 访客不持久化 · Batch 4 前端带 key）**
+**Phase 73 安全硬化 — 全部完成（Batch 1 认证 · Batch 2 限流 · Batch 3 访客不持久化 · Batch 4 前端带 key · Batch 5 文案收尾）**
 
 > 背景：项目改「无服务器 + 内网穿透」部署，且将换电脑。后端 14 router 零认证裸奔；前端 PasswordGate 的 `NEXT_PUBLIC_ADMIN_PASSWORD` 默认 `Coder@9527` 打进 bundle 公网可读。定位「AI 交互体验博客」：无用户体系、单管理员、无涉密。
 
@@ -33,10 +33,11 @@
 
 **Batch 3 落点**：`api/dependencies.py` 新增 `is_guest(request)`（认证启用且无有效 key → True，复用 `GLASSCORTEX_API_KEY` + `secrets.compare_digest`）；`api/routers/chat.py` 访客非流式走 `generate()`（纯生成，跳过 episode/fact/trace）、流式 done 跳过 `store_response`、plan 落库加 `not guest` 门；`tests/test_api_guest.py` 5 tests。范围：facts + episode + trace + plan（写 memory.db）访客跳过；语义缓存内存态 + recall/tier/consolidation 已有记忆维护保留。
 
-**下一步**：Phase 73 安全硬化四批已全部交付（Batch 1 认证 → Batch 2 限流 → Batch 3 访客不持久化 → Batch 4 前端带 key）。可进入部署验证（Phase 67 线上部署欠账：设 `GLASSCORTEX_API_KEY` 后前端带 key 部署）。剩余远期见「🗺️ 剩余远期」。
+**下一步**：Phase 73 安全硬化全部完成（Batch 1 认证 → Batch 2 限流 → Batch 3 访客不持久化 → Batch 4 前端带 key → Batch 5 文案收尾）。下一步 = **Cloudflare Tunnel 部署**（测试机 git clone + 内网穿透，地址 `https://cortex.51todo.vip/`）——部署由测试机侧 Claude 执行，注意项见 [`deploy/cloudflare-tunnel.md`](deploy/cloudflare-tunnel.md)。剩余远期见「🗺️ 剩余远期」。
 
 ## 📌 上一步完成
 
+- **Phase 73 Batch 5** — 后台登录文案收尾 + Cloudflare 部署注意项。`PasswordGate.tsx` UI 文案「API Key」→「密码」（4 处，底层仍是 API Key 校验）；`PasswordGate.test.tsx` 同步断言；`deploy/cloudflare-tunnel.md` 🆕（拓扑/SSE 100s 超时/`/api` 前缀不剥/CORS/密码=key 映射/验证清单）。tsc 0 · eslint 0 · vitest 1873（零增减）· 含 L5 拉通（B4+B5 累积 2/2，checkpoint 复位）。
 - **Phase 73 Batch 4** — 前端请求带 key + 移除硬编码密码。`frontend/src/lib/api/client.ts` 新增 `getApiKey/setApiKey/clearApiKey` + `verifyKey`，`doFetch` 统一注入 `X-API-Key`（JSON/multipart 均带）；`PasswordGate.tsx` 移除 `NEXT_PUBLIC_ADMIN_PASSWORD`/`Coder@9527`，改服务端 `api.verifyKey`（探测 `/admin/health`）+ loading 态 + 文案「API Key」；`AdminShell.tsx` 登录存 key、登出清 key；`page.tsx` 注释更新；`.env.example` 移除 `NEXT_PUBLIC_ADMIN_PASSWORD`。tsc 0 · eslint 0 · vitest 1873（+8）· check-theme 8 路由 0 errors。Phase 73 四批全部交付。
 - **Phase 73 Batch 3** — 访客 /chat 不持久化。3 文件（1 新 + 2 改）：`api/dependencies.py` 新增 `is_guest(request)`（认证启用且无有效 key → True，复用 `GLASSCORTEX_API_KEY` + `secrets.compare_digest`）；`api/routers/chat.py` 访客非流式走 `generate()`（纯生成，跳过 episode/fact/trace）、流式 done 跳过 `store_response`、plan 落库加 `not guest` 门；`tests/test_api_guest.py` 5 tests。ruff 0 · mypy 0 · pytest 1456（+5）· 前端零改动。含 L5 拉通（B2+B3 累积 2/2，checkpoint 复位）。
 - **Phase 73 Batch 2** — 体验层 LLM 端点限流（核心 LLM 端点）。7 文件（2 新 + 5 改）：`api/rate_limit.py` 新增 `require_rate_limit`（内存滑动窗口 + 按 IP + `threading.Lock` + fail-open）；`api/dependencies.py` 加 `RateLimitDep`；3 router 6 端点加 `dependencies=[RateLimitDep]`（/chat · /documents/ask · /planner classify/generate-plan/detect-replan/reflect）；`.env.example` 加 `RATE_LIMIT_RPM`；`tests/test_api_rate_limit.py` 5 tests。ruff 0 · mypy 0 · pytest 1451（+5）· 前端零改动。
@@ -102,7 +103,7 @@
 
 - **🚨 部署节奏警示（对抗审查 🟠）→ ✅ 已由 Batch 4 解决**：Batch 3 曾要求「前端带 key 前勿在生产设 key 部署」——否则主人 Web UI 发 `/chat` 被判访客、记忆静默停写。Batch 4 已让前端统一带 `X-API-Key`，此缺口补齐，可正常设 `GLASSCORTEX_API_KEY` 部署。
 - **I-159 已修复** ✅：损坏 `documents.usearch` → `get_document_index` magic 校验 + 删除重建。E2E 跑通验证方式：`DOCUMENTS__ENABLED=1 DOCUMENTS__RAG_GROUNDING_ENABLED=1` 起后端 → `make check-grounding`。
-- **L5 拉通**：Phase 73 Batch 2 + Batch 3 已拉通（checkpoint 已复位）。**Batch 4 重新累积 1/2**，下下批（若有）才需拉通。
+- **L5 拉通**：Phase 73 Batch 2+3 已拉通、Batch 4+5 已拉通（checkpoint 已复位）。下下批（若有）才需拉通。
 - **前端提交先起后端**：`check-theme`/`check-coordination`（Playwright）只自启 Next dev(:3000)，**不启后端**。先 `PYTHONPATH=. HF_HUB_OFFLINE=1 ./venv/bin/uvicorn api.main:app --port 8000` 等 `/health` 200，否则 `ERR_CONNECTION_REFUSED` 判 FAIL。
 
 ## 🗺️ 剩余远期（4 项）

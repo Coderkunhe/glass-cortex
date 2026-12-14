@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * PasswordGate — Admin 面板 API Key 门禁。
+ * PasswordGate — Admin 面板登录门禁（UI 文案「密码」，底层校验 API Key）。
  *
  * Phase 73 Batch 4：不再用客户端硬编码密码（原 NEXT_PUBLIC_ADMIN_PASSWORD /
  * 默认 Coder@9527 会打进 bundle 公网可读）。管理员登录输入的 key 即后端
@@ -65,7 +65,7 @@ export default function PasswordGate({
             <RiLockLine className="text-gm-xl text-brand" />
           </div>
           <h1 className="text-gm-lg font-semibold text-text">AI 工程协作管理面板</h1>
-          <p className="text-gm-xs text-text-muted mt-gm-1">请输入 API Key 以继续</p>
+          <p className="text-gm-xs text-text-muted mt-gm-1">请输入密码以继续</p>
         </div>
 
         {/* Key 表单 */}
@@ -75,7 +75,7 @@ export default function PasswordGate({
               type={showPw ? "text" : "password"}
               value={input}
               onChange={(e) => { setInput(e.target.value); setError(false); }}
-              placeholder="输入 API Key"
+              placeholder="输入密码"
               autoFocus
               className={`w-full rounded-gm-md border bg-surface-lowered px-gm-4 py-gm-2 pr-gm-10 text-gm-sm text-text placeholder:text-text-muted/50 outline-none transition-colors focus:ring-2 focus:ring-brand/40 ${
                 error ? "border-red-500 bg-red-50/30" : "border-border focus:border-brand"
@@ -85,13 +85,13 @@ export default function PasswordGate({
               type="button"
               onClick={() => setShowPw((v) => !v)}
               className="absolute right-gm-2 top-1/2 -translate-y-1/2 p-gm-1 text-text-muted hover:text-text-secondary transition-colors"
-              aria-label={showPw ? "隐藏 API Key" : "显示 API Key"}
+              aria-label={showPw ? "隐藏密码" : "显示密码"}
             >
               {showPw ? <RiEyeOffLine className="text-gm-icon" /> : <RiEyeLine className="text-gm-icon" />}
             </button>
           </div>
           {error && (
-            <p className="text-gm-xs text-red-500 animate-[fadeIn_0.2s_ease-in-out]">API Key 错误，请重试</p>
+            <p className="text-gm-xs text-red-500 animate-[fadeIn_0.2s_ease-in-out]">密码错误，请重试</p>
           )}
           <button
             type="submit"
