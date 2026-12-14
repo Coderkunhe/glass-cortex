@@ -1,6 +1,6 @@
 # 交接断点板（Handoff Board）
 
-> 最后更新: 2026-12-14 (Phase 73 Batch 1 后端 X-API-Key 认证 完成 · 下一步 Batch 2 /chat 限流)
+> 最后更新: 2026-12-14 (Phase 73 Batch 2 LLM 端点限流 完成 · 下一步 Batch 3 访客不持久化)
 > **规则**：每批 commit 前更新本文件「当前断点」段。新会话首条读本文件即知断点，**无需再记接头暗号**。
 > 快速查看：`make handoff` 打印当前断点段。`make check-docs` 基线会自动浮出 `🔖 当前断点` 行（SessionStart hook 每次重启都跑 → 重启即见，无需记暗号），并在断点板落后于需求日志时告警。
 
@@ -8,7 +8,7 @@
 
 ## 🔖 当前断点（下一步直接做这个）
 
-**Phase 73 安全硬化 — Batch 1 完成（后端 X-API-Key 认证），下一步 Batch 2 /chat 限流**
+**Phase 73 安全硬化 — Batch 2 完成（体验层 LLM 端点限流），下一步 Batch 3 访客不持久化**
 
 > 背景：项目改「无服务器 + 内网穿透」部署，且将换电脑。后端 14 router 零认证裸奔；前端 PasswordGate 的 `NEXT_PUBLIC_ADMIN_PASSWORD` 默认 `Coder@9527` 打进 bundle 公网可读。定位「AI 交互体验博客」：无用户体系、单管理员、无涉密。
 
@@ -21,7 +21,7 @@
 
 **四批拆法（TDD，按序）**：
 1. ✅ 后端 `X-API-Key` 认证（管理写端点保护，`/health` 豁免）+ 测试。— **已完成**（`require_api_key` 依赖 + 11 处受保护端点 + 28 tests）
-2. `/chat` 限流（体验端点防刷）+ 测试。
+2. ✅ 体验层 LLM 端点限流（`/chat` `/documents/ask` `/planner` POST，按 IP 滑动窗口）+ 测试。— **已完成**（`api/rate_limit.py` + 6 端点 + 5 tests）
 3. 访客 `/chat` 不持久化（无 key 跳过事实抽取/情节落库）+ 测试。
 4. 前端请求带 key（管理员登录输入，sessionStorage）+ 移除 `Coder@9527` 硬编码默认。
 
@@ -29,10 +29,13 @@
 
 **Batch 1 落点**：`api/dependencies.py` 新增 `require_api_key` + `ApiKeyDep`（fail-open + `secrets.compare_digest`）；6 router（documents/memory/session/profiles/traces/admin）11 处管理/写端点加 `dependencies=[ApiKeyDep]`；`tests/test_api_auth.py` 28 tests。认证机制：`X-API-Key` header vs `GLASSCORTEX_API_KEY` env（未设 → fail-open 禁用）。
 
-**下一步**：Phase 73 Batch 2 — `/chat` 限流（体验端点防刷 token，防止访客无 key 刷爆 LLM 账单）+ 测试。
+**Batch 2 落点**：`api/rate_limit.py` 新增 `require_rate_limit`（内存滑动窗口 + 按 IP + `threading.Lock` + fail-open）+ `api/dependencies.py` `RateLimitDep`；3 router 6 端点加 `dependencies=[RateLimitDep]`（`/chat` `/documents/ask` `/planner` classify/generate-plan/detect-replan/reflect）；`tests/test_api_rate_limit.py` 5 tests。限流机制：`RATE_LIMIT_RPM` env（未设 → fail-open 禁用），60s 窗口同一 IP 超 N 次 → 429。
+
+**下一步**：Phase 73 Batch 3 — 访客 `/chat` 不持久化（无 key 的聊天只返回回复、不写 facts/episode，防污染共享画像 data/default/memory.db）+ 测试。坐标：`src/memory/fact.py` subject 统一「用户」· `api/routers/chat.py` 事实抽取/落库路径。
 
 ## 📌 上一步完成
 
+- **Phase 73 Batch 2** — 体验层 LLM 端点限流（核心 LLM 端点）。7 文件（2 新 + 5 改）：`api/rate_limit.py` 新增 `require_rate_limit`（内存滑动窗口 + 按 IP + `threading.Lock` + fail-open）；`api/dependencies.py` 加 `RateLimitDep`；3 router 6 端点加 `dependencies=[RateLimitDep]`（/chat · /documents/ask · /planner classify/generate-plan/detect-replan/reflect）；`.env.example` 加 `RATE_LIMIT_RPM`；`tests/test_api_rate_limit.py` 5 tests。ruff 0 · mypy 0 · pytest 1451（+5）· 前端零改动。
 - **Phase 73 Batch 1** — 后端 X-API-Key 认证（管理/写端点保护）。9 文件（2 新 + 7 改）：`api/dependencies.py` 新增 `require_api_key` + `ApiKeyDep`（fail-open + `secrets.compare_digest` 常量时间比较）；6 router 11 处管理/写端点加 `dependencies=[ApiKeyDep]`（documents upload/delete · memory decay/confidence · session forget/reset · profiles switch/create/delete · traces delete-old · admin 全部）；`.env.example` 加 API 认证文档段；`tests/test_api_auth.py` 28 tests。受保护端点 401 参数化 + 豁免端点 + fail-open 全覆盖。ruff 0 · mypy 0 · pytest 1446（+28）· 前端零改动。
 - **Phase 66 Batch 179** — ch2.ts FAISS 行为错误声明清理。1 内容文件（ch2.ts · 11 处，20 增/15 删）：IndexFlatIP→usearch MetricKind.Cos、remove_ids 逻辑删除→remove_many 直接删 key、FAISS 是 C++→usearch 是 C++、IVF/IndexLSH→HNSW 近似索引。行为错误声明清零，保留 faiss_id 列名（纯命名债）。tsc 0 · eslint 0 · vitest 1865。
 - **Phase 66 Batch 178** — Q2-2 内容准确性 ch2 对照修正（收官）。1 内容文件（ch2.ts · ~60 处修正，225 增/241 删）：数值/配置（_estimate_tokens 公开化、768→384、召回参数、tier 权重、去重阈值、merge +0.145）+ 虚构方法名/公式/逻辑（importance→λ 分档、composite_score 加权求和、FactStore、重要性由 LLM 评估等）+ ~12 段虚构代码片段改真实签名 + 行号漂移 ~20 处。全部答案 stale、零实现 bug。tsc 0 · eslint 0 · vitest 1865。含 L5 拉通（B177+B178，Q2-2 全章收官）+ 对抗审查 13/13 CONFIRMED 补修 1🔴3🟠2🟡。

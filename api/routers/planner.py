@@ -10,7 +10,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 
-from api.dependencies import EnginesDep
+from api.dependencies import EnginesDep, RateLimitDep
 from api.schemas import (
     PlanDetailOut,
     PlanGenerateRequest,
@@ -32,7 +32,7 @@ from api.schemas import (
 router = APIRouter(prefix="/planner", tags=["planner"])
 
 
-@router.post("/classify", response_model=PlannerClassifyResponse)
+@router.post("/classify", response_model=PlannerClassifyResponse, dependencies=[RateLimitDep])
 def classify_intent(
     body: PlannerClassifyRequest,
     engines: Any = EnginesDep,
@@ -52,7 +52,7 @@ def classify_intent(
     )
 
 
-@router.post("/generate-plan", response_model=PlanGenerateResponse)
+@router.post("/generate-plan", response_model=PlanGenerateResponse, dependencies=[RateLimitDep])
 def generate_plan(
     body: PlanGenerateRequest,
     engines: Any = EnginesDep,
@@ -90,7 +90,7 @@ def generate_plan(
     )
 
 
-@router.post("/detect-replan", response_model=ReplanDetectResponse)
+@router.post("/detect-replan", response_model=ReplanDetectResponse, dependencies=[RateLimitDep])
 def detect_replan(
     body: ReplanDetectRequest,
     engines: Any = EnginesDep,
@@ -152,7 +152,7 @@ def detect_replan(
     )
 
 
-@router.post("/reflect", response_model=ReflectionResponse)
+@router.post("/reflect", response_model=ReflectionResponse, dependencies=[RateLimitDep])
 def reflect(
     body: ReflectionRequest,
     engines: Any = EnginesDep,

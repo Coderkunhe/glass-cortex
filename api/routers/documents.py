@@ -11,7 +11,7 @@ from typing import Any
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
-from api.dependencies import ApiKeyDep, EnginesDep
+from api.dependencies import ApiKeyDep, EnginesDep, RateLimitDep
 from api.schemas import (
     DocumentAskRequest,
     DocumentAskResponse,
@@ -150,7 +150,7 @@ def search_documents(
     )
 
 
-@router.post("/ask", response_model=DocumentAskResponse)
+@router.post("/ask", response_model=DocumentAskResponse, dependencies=[RateLimitDep])
 def ask_documents(
     body: DocumentAskRequest,
     engines: Any = EnginesDep,

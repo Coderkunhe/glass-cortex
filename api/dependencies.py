@@ -11,6 +11,7 @@ from typing import Any
 
 from fastapi import Depends, HTTPException, Request
 
+from api.rate_limit import require_rate_limit
 from src.bootstrap import EngineBundle
 
 ENGINES_KEY = "engines"
@@ -59,3 +60,4 @@ def require_api_key(request: Request) -> None:
 EnginesDep = Depends(get_engines)
 SettingsDep = Depends(get_settings)
 ApiKeyDep = Depends(require_api_key)
+RateLimitDep = Depends(require_rate_limit)

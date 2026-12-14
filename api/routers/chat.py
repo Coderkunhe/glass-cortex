@@ -13,7 +13,7 @@ from typing import Any, cast
 from fastapi import APIRouter, HTTPException
 from starlette.responses import StreamingResponse
 
-from api.dependencies import EnginesDep
+from api.dependencies import EnginesDep, RateLimitDep
 from api.schemas import (
     ApiTrace,
     ChatError,
@@ -44,7 +44,12 @@ def _route_recall_item(item: dict[str, object]) -> RecallItem:
     return EpisodeRecallItem.model_validate(item)
 
 
-@router.post("", response_model=ChatResponse, responses={503: {"model": ChatError}})
+@router.post(
+    "",
+    response_model=ChatResponse,
+    responses={503: {"model": ChatError}},
+    dependencies=[RateLimitDep],
+)
 def chat(
     body: ChatRequest,
     engines: Any = EnginesDep,
