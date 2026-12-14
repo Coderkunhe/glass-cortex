@@ -1,6 +1,6 @@
 # 交接断点板（Handoff Board）
 
-> 最后更新: 2026-12-14 (Phase 66 Batch 177 Q2-2 ch1 对照修正已闭环)
+> 最后更新: 2026-12-14 (Phase 66 Batch 178 Q2-2 ch2 对照修正已闭环 · Q2-2 收官)
 > **规则**：每批 commit 前更新本文件「当前断点」段。新会话首条读本文件即知断点，**无需再记接头暗号**。
 > 快速查看：`make handoff` 打印当前断点段。`make check-docs` 基线会自动浮出 `🔖 当前断点` 行（SessionStart hook 每次重启都跑 → 重启即见，无需记暗号），并在断点板落后于需求日志时告警。
 
@@ -8,14 +8,17 @@
 
 ## 🔖 当前断点（下一步直接做这个）
 
-**Phase 66 Batch 177 — Q2-2 内容准确性 ch1 对照修正已闭环 ✅** — 1 内容文件（ch1.ts · ~55 处修正 · 82 增/137 删）：虚构伪代码清理（_build_system_prompt 五步组装 / _apply_prioritize / normalize_fact / mmr_rerank 旧签名）+ 错误路径（src/web/_context.py、src/recall.py、src/planner.py、SessionState/SessionManager）+ 行号漂移 ~15 处 + 公式错误（composite_score 乘法、MMR lambda 方向颠倒、窗口 64k→4096）+ 模板字段（[时间戳]→[强度]/[置信度]、line→content）。全部答案 stale、零实现 bug（ADR-003）。tsc 0 · eslint 0 · vitest 1865。含对抗审查 16/16 CONFIRMED + 补修 3 处。
+**Phase 66 Batch 178 — Q2-2 内容准确性 ch2 对照修正已闭环 ✅** — 1 内容文件（ch2.ts · ~60 处修正 · 225 增/241 删）：数值/配置错误（_estimate_tokens 公开化 3 处、768→384 维 8 处、召回参数 50→20/10→5/0.05→0.1、tier 权重 0.5/0.2→0.4/0.3、去重阈值 0.95→0.92、merge 增幅 +0.1→+0.145、删虚构配置 2 个）+ 虚构方法/类名（_build_extraction_prompt、FactStore、remove_ids、_compute_lambda 等）+ 虚构公式（composite_score 加权求和→乘法、删 recency_score 独立项）+ 虚构逻辑（importance→λ 分档、重要性由 LLM 评估、事实分级、TierRebalancer 归属）+ ~12 段虚构代码片段改真实签名 + 行号漂移 ~20 处。全部答案 stale、零实现 bug（ADR-003）。tsc 0 · eslint 0 · vitest 1865。含对抗审查 13/13 CONFIRMED + 补修 1🔴3🟠2🟡。
 
-**Q2-2 内容准确性** — ch6 + ch5 + ch7 + ch8 + ch4 + ch3 + ch1 已对照闭环，剩余 ch2 共 1 批。
+**Q2-2 内容准确性** — 八章（ch6/ch5/ch7/ch8/ch4/ch3/ch1/ch2）全部对照闭环 ✅，累计 ~400 处 stale 修正，零实现 bug。
 
-**下一步**：B178 ch2（Q2-2 收官批）。⚠️ ch2.ts 已发现残留 `_estimate_tokens` 旧名（:646/:688/:873 行），B178 审计需清理（同 ch1 的 estimate_tokens 公开化改名）。
+**下一步**：Q2-2 收官，待用户 sign-off 排批下一阶段（Q2-3 前端架构 / Q4 DevOps / C9 i18n）。
+
+**遗留**：FAISS→usearch 命名债——ch2.ts 仍保留 IndexFlatIP / IndexIDMap / remove_ids 等 FAISS 专属表述（其他章节 ch1/ch5/ch7 亦保留），按 index.py「命名债后续 Batch 处理」约定登记 master-backlog 后续专项清理，不在 B178 内 blanket rename。
 
 ## 📌 上一步完成
 
+- **Phase 66 Batch 178** — Q2-2 内容准确性 ch2 对照修正（收官）。1 内容文件（ch2.ts · ~60 处修正，225 增/241 删）：数值/配置（_estimate_tokens 公开化、768→384、召回参数、tier 权重、去重阈值、merge +0.145）+ 虚构方法名/公式/逻辑（importance→λ 分档、composite_score 加权求和、FactStore、重要性由 LLM 评估等）+ ~12 段虚构代码片段改真实签名 + 行号漂移 ~20 处。全部答案 stale、零实现 bug。tsc 0 · eslint 0 · vitest 1865。含 L5 拉通（B177+B178，Q2-2 全章收官）+ 对抗审查 13/13 CONFIRMED 补修 1🔴3🟠2🟡。
 - **Phase 66 Batch 177** — Q2-2 内容准确性 ch1 对照修正。1 内容文件（ch1.ts · ~55 处修正，82 增/137 删）：虚构伪代码清理（_build_system_prompt 五步组装/_apply_prioritize/normalize_fact/mmr_rerank 旧签名）+ 错误路径（src/web/_context.py、src/recall.py、src/planner.py、SessionState/SessionManager）+ 行号漂移 ~15 处 + 公式错误（composite_score 乘法、MMR lambda 方向颠倒、窗口 64k→4096）+ 模板字段（[时间戳]→[强度]/[置信度]、line→content）。全部答案 stale、零实现 bug。tsc 0 · eslint 0 · vitest 1865。含对抗审查 16/16 CONFIRMED + 补修 3 处。
 - **Phase 66 Batch 176** — Q2-2 内容准确性 ch3 对照修正。1 内容文件（ch3.ts · ~45 处修正）：planner.py→intent.py 拆包 + 意图分类 max_tokens/temperature + 行号漂移 ~30 处 + q3.12 记忆引导规划机制（PlanHistoryRetriever 非 embed_fn）。全部答案 stale、零实现 bug。tsc 0 · eslint 0 · vitest 1865。含 L5 拉通（B175+B176）。
 - **Phase 66 Batch 175** — Q2-2 内容准确性 ch4 对照修正。1 内容文件（ch4.ts · ~50 处修正）：4 类系统性漂移（estimate_tokens 改名 · cache.py→cache/ 拆包 · 意图分类 5 类中文 · EmbeddingCache FAISS+0.95→OrderedDict）+ 单点事实（路由已交付/压缩阈值/max_tokens 128/record_count property/行号漂移/response 调用点/overflow_applied）。全部答案 stale、零实现 bug。tsc 0 · eslint 0 · vitest 1865。

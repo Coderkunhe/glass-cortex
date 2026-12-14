@@ -44,7 +44,7 @@ export const CH2_ANSWERS: Answer[] = [
 
 LLM 抽取出三元组后，\`_dedup_and_store()\` 方法对每条三元组做两件事：
 
-1. **结构化去重**：用 \`predicate_key\`（主体+关系 二元组）在已有事实中查找。如果 \`(主体, 关系)\` 完全匹配且客体也相同 → 这是重复事实，提升已有事实的置信度（confidence += 0.1）。如果 \`(主体, 关系)\` 匹配但客体不同 → 这是潜在冲突，双方置信度都降低（默认 penalty = 0.2）。
+1. **结构化去重**：用 \`predicate_key\`（主体+关系 二元组）在已有事实中查找。如果 \`(主体, 关系)\` 完全匹配且客体也相同 → 这是重复事实，提升已有事实的置信度（confidence += 0.145，即 \`fact_delta_base + fact_delta_sim_multiplier × 0.95\`）。如果 \`(主体, 关系)\` 匹配但客体不同 → 这是潜在冲突，旧事实置信度降低（默认 penalty = 0.2），新事实以降权后的初始置信度入库。
 2. **实体归一化**：\`_normalize_entity()\` 自动剥离称谓后缀——「张老师」「张先生」→ 都归一化为「张」。这个简单的后缀剥离避免了「同一个人因为用了不同称呼就被当成两个实体」的尴尬。
 
 所有事实最终存入[双引擎存储]——SQLite 存结构化元数据，[FAISS](https://baike.baidu.com/item/Faiss) 管向量索引。事实通过 \`from_content()\` 可以反解析回 Triple，但如果存的是旧格式（Batch 12A 之前的自由文本），反解析失败返回 None，Natural migration——不做全量迁移，旧事实在结构化匹配中自动跳过。
@@ -60,7 +60,7 @@ graph TD
     R1 --> R1P["零成本 · 零幻觉<br/>覆盖面窄 · 模板爆炸"]
     R2 --> R2P["比正则灵活<br/>需双模型 · 串行误差"]
     R3 --> R3P["最灵活 · 端到端<br/>需去重+冲突检测对抗幻觉"]
-    R3P --> GUARD["🛡️ GlassCortex 防幻觉层<br/>predicate_key 去重<br/>FAISS 语义去重<br/>冲突检测 · FactCache 缓存"]
+    R3P --> GUARD["🛡️ GlassCortex 防幻觉层<br/>predicate_key 去重<br/>冲突检测 · FactCache 缓存"]
     style INPUT fill:#4f46e5,stroke:#4338ca,color:#fff
     style Q fill:#f59e0b,stroke:#d97706,color:#111
     style R3 fill:#34d399,stroke:#059669,color:#111
@@ -97,9 +97,8 @@ JSON 解析 → Triple 列表
 _dedup_and_store(triple, existing)      # 每条三元组单独处理
   │
   ├─ predicate_key (s, r) 精确匹配?
-  │   ├─ 客体相同 → confidence += 0.1 (重复强化)
+  │   ├─ 客体相同 → confidence += 0.145 (重复强化)
   │   └─ 客体不同 → confidence -= 0.2 (冲突降权)
-  ├─ FAISS 语义去重: 余弦相似度 ≥ 0.85 → 视为重复
   │
   ▼
 存入 MemoryStore + FAISS
@@ -164,7 +163,7 @@ class Triple:
 
 ### GlassCortex 后续方向
 
-多层存储架构（热/温/冷，Phase 54 TierClassifier + TierRebalancer）已实现——TierClassifier 基于 recency + access + importance 三权重计算热力评分，自动将事实分级到热层（完整三元组 + 向量）、温层（压缩摘要）和冷层（三元组图结构，按需解冻）。可通过 \`tier_enabled\` 配置开关启用。
+多层存储架构（热/温/冷，Phase 54 TierClassifier + TierRebalancer）已实现——TierClassifier 基于 recency + access + importance 三权重计算热力评分，自动将**情节（episode）**分级到热/温/冷三层；facts 无分层概念（始终参与召回）。可通过 \`tier_enabled\` 配置开关启用。
 
 > 置信度：0.90`,
     labLinks: [{ tab: "data", label: "记忆浏览器" }],
@@ -288,9 +287,9 @@ else:
 用户说「我搬到上海了」，一周后又说「搬回北京了」。此时系统面对三条事实：
 1. 工作地点→北京（置信度 0.75 → 冲突降权到 0.55）
 2. 工作地点→上海（置信度 0.4 — 第一次冲突后创建）
-3. 工作地点→北京（新的——与事实 1 (s,r,o) 完全匹配 → 触发 merge → 事实 1 置信度提升 +0.1 → 回到 0.65）
+3. 工作地点→北京（新的——与事实 1 (s,r,o) 完全匹配 → 触发 merge → 事实 1 置信度提升 +0.145 → 回到约 0.70）
 
-事实 2（上海）没有受影响——新的 merge 只与完全匹配的事实 1 相关。最终是北京胜出（0.65），但上海仍然存在（0.4），如果用户后续又提到上海，可以回升。
+事实 2（上海）没有受影响——新的 merge 只与完全匹配的事实 1 相关。最终是北京胜出（约 0.70），但上海仍然存在（0.4），如果用户后续又提到上海，可以回升。
 
 这种设计的精妙之处：不假设「最新的就是对的」——回退不删除已经建立的事实，只是权重自然转移。`,
     l3: `### 当前方案的局限
@@ -345,7 +344,7 @@ GlassCortex 的 \`FactExtractor._extract_via_api()\` 使用一个 7 条规则的
 
 **第一关：JSON 格式容错解析**
 
-LLM 输出的 JSON 经常带格式问题——多了一个逗号、少了一个引号、字段名拼错。\`src/memory/fact.py\` 使用三层容错解析（先用 \`json.loads()\`，失败后用 \`ast.literal_eval()\` 修复字符串，最后用正则提取 JSON 片段），三层都失败才放弃。
+LLM 输出的 JSON 经常带格式问题——多了一个逗号、少了一个引号、字段名拼错。\`src/memory/fact.py\` 使用两层容错解析（先用 \`_try_parse_triple_json()\` 尝试 \`json.loads\`，失败后再用 \`raw.find("[")\` + \`raw.rfind("]")\` 截取 \`[...]\` 片段重新解析），两层都失败才返回空数组。
 
 **第二关：三元组结构约束**
 
@@ -426,7 +425,7 @@ graph TD
 > 💡 **一句话总结**：反幻觉最好的时机是在 LLM 输出之前（Prompt 让它别编），其次是在入口处（校验拦截格式异常），然后是缓存（同输入不重跑），再是冲突仲裁（幻觉事实与其他事实矛盾时被降权），最后是人类兜底（什么都漏了用户还能手动纠正）。`,
     l2: `### 代码引用
 
-**Prompt 工程（防线一）**—— \`src/memory/fact.py:_build_extraction_prompt()\`：
+**Prompt 工程（防线一）**—— \`src/memory/fact.py:_extract_via_api()\`：
 
 \`\`\`python
 system_prompt = """你是一个严格的事实抽取助手。从以下对话中抽取关于用户的事实。
@@ -454,34 +453,20 @@ user_prompt = f"""
 **结构化校验（防线二）**—— \`src/memory/fact.py:_parse_triples()\`：
 
 \`\`\`python
-def _parse_triples(self, raw_text: str) -> list[dict]:
-    """三层容错 JSON 解析。"""
-    # 第一层：标准 json.loads
-    try:
-        data = json.loads(raw_text)
-        if isinstance(data, list):
-            return data
-    except json.JSONDecodeError:
-        pass
-
-    # 第二层：ast.literal_eval（修复单引号等问题）
-    try:
-        clean = re.sub(r",(\s*[}\]])", r"\\1", raw_text)  # 去尾逗号
-        data = ast.literal_eval(clean)
-        if isinstance(data, list):
-            return data
-    except (SyntaxError, ValueError):
-        pass
-
-    # 第三层：正则提取 JSON 片段
-    m = re.search(r'\\[.*?\\]', raw_text, re.DOTALL)
-    if m:
-        try:
-            return json.loads(m.group())
-        except json.JSONDecodeError:
-            pass
-
-    return []  # 三层都失败 → 空数组，不重试 LLM
+def _parse_triples(self, raw: str) -> tuple[list[Triple], str | None]:
+    """解析 LLM 返回的 JSON 数组为 Triple 列表，容错处理。"""
+    # 第一层：标准 json.loads（经 _try_parse_triple_json 校验字段）
+    parsed, success = FactExtractor._try_parse_triple_json(raw)
+    if success:
+        return parsed, None
+    # 第二层：截取 [...] 片段后重新解析
+    start = raw.find("[")
+    end = raw.rfind("]")
+    if start != -1 and end != -1 and end > start:
+        parsed, success = FactExtractor._try_parse_triple_json(raw[start : end + 1])
+        if success:
+            return parsed, None
+    return [], f"JSON 解析失败，原始响应: {raw[:200]}"
 \`\`\`
 
 **缓存检查（防线三）**—— \`src/memory/fact.py:extract_and_store()\` 入口：
@@ -572,7 +557,7 @@ def extract_and_store(self, user_msg, assistant_msg):
 
 ### 手段四：向量化有损压缩（"语义快照"）
 
-**将文本编码为稠密向量（vector）——一个 768 维的浮点数数组——压缩掉 90% 以上的原始信息，只保留"语义方向"。** GlassCortex 通过 \`IndexManager\` 调用嵌入模型，将文本编码后存入 FAISS 索引。
+**将文本编码为稠密向量（vector）——一个 384 维的浮点数数组——压缩掉 90% 以上的原始信息，只保留"语义方向"。** GlassCortex 通过 \`IndexManager\` 调用嵌入模型，将文本编码后存入 FAISS 索引。
 
 - **优点**：压缩比最高（~50-100×），支持语义比较——"猫"和"布偶"的向量距离比"猫"和"主板"的近得多。适合大规模相似度（similarity）搜索，一次编码后永久受益。
 - **缺点**：不可逆——无法从向量重建原文。纯有损——丢失所有具体的词语和细节。只适合"找相似的"，不适合"还原内容"。
@@ -643,7 +628,7 @@ def compress_message(self, content: str) -> tuple[str, dict[str, object]]:
         compressed = summary.strip() if summary.strip() else content[:200] + "..."  # 留空降级
         if self._ledger is not None and response.usage is not None:
             self._ledger.record("compression", response.usage.prompt_tokens, response.usage.completion_tokens)
-            saved = max(0, _estimate_tokens(content) - _estimate_tokens(compressed))
+            saved = max(0, estimate_tokens(content) - estimate_tokens(compressed))
             if saved > 0:
                 self._ledger.record_compression_savings(saved)
         api_trace: dict[str, object] = {
@@ -685,7 +670,7 @@ elif strategy == "summarize":
     if dropped_items:
         preview = "、".join(d for d in dropped_items[:3])
         summary_line = f"[已压缩] 还有 {len(dropped_items)} 条相关记忆：{preview}"
-        kept.append({"line": summary_line, "content": summary_line, "Tokens": _estimate_tokens(summary_line), "score": 0.0, "kind": "summary"})
+        kept.append({"line": summary_line, "content": summary_line, "Tokens": estimate_tokens(summary_line), "score": 0.0, "kind": "summary"})
 \`\`\`
 
 \`overflow_sim.py\` 定义了三种策略人格——"守门员"（truncate）、"策展人"（prioritize）、"口述史家"（summarize）。压缩策略的核心差异不是直接替换原文，而是**在丢弃前先尝试保留摘要**。\`summary_line\` 格式为 \`[已压缩] 还有 N 条相关记忆：xxx、yyy……\`——既压缩了内容又保留了透明度。
@@ -694,7 +679,7 @@ elif strategy == "summarize":
 
 事实蒸馏的压缩逻辑不在某一个函数里，而是整个抽取管线的副产品。用户自由文本 → 结构化三元组这个过程，本质上是用「结构」换取「密度」。完整的 LLM 抽取 + 去重 + 冲突检测详见 [q2.1] 事实抽取的 L2 代码引用段。
 
-**向量嵌入（embedding）** — 通过 \`src/memory/index.py\` \`IndexManager\` 调用嵌入模型，将文本编码为 768 维向量存入 FAISS 索引。向量压缩比由嵌入维度决定——通常嵌入维度远小于原文 Token 数，因此信息被大幅压缩。检索时通过余弦相似度找到语义接近的记忆。
+**向量嵌入（embedding）** — 通过 \`src/memory/index.py\` \`IndexManager\` 调用嵌入模型，将文本编码为 384 维向量存入向量索引。向量压缩比由嵌入维度决定——通常嵌入维度远小于原文 Token 数，因此信息被大幅压缩。检索时通过余弦相似度找到语义接近的记忆。
 
 ### 五种手段对比
 
@@ -770,7 +755,7 @@ GlassCortex 的做法：\`compress_message()\` 本身只处理单条消息（输
 
 这是最实用的双重保险。GlassCortex 中，\`FactExtractor\` 在对话的每个轮次都运行——用户说了什么事实（「我养了一只布偶猫」）被抽取为三元组。当 \`compress_message()\` 被调用来压缩这段对话时，压缩结果中的「关键事实信号」不会被与抽取的事实做精确比对——但一致性语义上可以交叉验证。
 
-具体做法：压缩结果中如果提到了「用户养猫」「猫的品种是布偶」，与 \`FactStore\` 中的已有三元组做语义相似度匹配（向量相似度 > 0.85 视为一致）。不一致的压缩片段被标记为「低可信度」，不用于后续构建 prompt，而是回退到原文。
+具体做法：压缩结果中如果提到了「用户养猫」「猫的品种是布偶」，与 \`MemoryStore\` 中的已有三元组做语义相似度匹配（向量相似度 > 0.85 视为一致）。不一致的压缩片段被标记为「低可信度」，不用于后续构建 prompt，而是回退到原文。
 
 ### 手段四：多轮一致性检查
 
@@ -870,7 +855,7 @@ def compress_message(self, content: str) -> tuple[str, dict[str, object]]:
         # TokenLedger 记录 LLM 调用的 Token 消耗和压缩节省量
         if self._ledger is not None and response.usage is not None:
             self._ledger.record("compression", response.usage.prompt_tokens, response.usage.completion_tokens)
-            saved = max(0, _estimate_tokens(content) - _estimate_tokens(compressed))
+            saved = max(0, estimate_tokens(content) - estimate_tokens(compressed))
             if saved > 0:
                 self._ledger.record_compression_savings(saved)
         api_trace: dict[str, object] = {
@@ -909,9 +894,9 @@ for msg in recent_messages:
         context_parts.append(msg.content)
 \`\`\`
 
-**事实锚定验证** — \`src/memory/fact.py\` \`FactStore\` 的已有事实是锚点：
+**事实锚定验证** — \`src/memory/fact.py\` \`MemoryStore\` 的已有事实是锚点：
 
-事实锚定在 GlassCortex 中不是压缩管线调用方的手动交叉验证，而是通过共享的事实引擎实现隐式锚定：\`FactExtractor\` 在抽取事实时注入已有事实列表用于去重，而 \`compress_message()\` 虽然不直接读取事实列表——但其压缩的对象（对话内容）本身已经包含了用户提及的事实。如果压缩结果声称包含了事实，而这些事实与 \`FactStore\` 中已有的三元组在语义上匹配，系统可据此评估压缩忠实度。
+事实锚定在 GlassCortex 中不是压缩管线调用方的手动交叉验证，而是通过共享的事实引擎实现隐式锚定：\`FactExtractor\` 在抽取事实时注入已有事实列表用于去重，而 \`compress_message()\` 虽然不直接读取事实列表——但其压缩的对象（对话内容）本身已经包含了用户提及的事实。如果压缩结果声称包含了事实，而这些事实与 \`MemoryStore\` 中已有的三元组在语义上匹配，系统可据此评估压缩忠实度。
 
 这是一种松耦合的设计：压缩和事实抽取共享同一事实来源，而非通过紧耦合的验证管道。缺点是没有自动的交叉验证过程，优点是两端各自独立运行，不会因为一端失败拖累另一端。
 
@@ -945,7 +930,7 @@ for msg in recent_messages:
 
 ### 未来方向
 
-GlassCortex 最有性价比的改进方向是建立「压缩 + 事实」的交叉验证管道。\`compress_message()\` 的调用点在上游注入当前会话的事实列表（\`FactStore.get_all_facts()\`），压缩完成后用向量相似度对比压缩结果提及的核心概念与事实列表是否匹配。不匹配的压缩结果标记为低可信度，下游的上下文构建可以据此决定是否使用这段压缩。
+GlassCortex 最有性价比的改进方向是建立「压缩 + 事实」的交叉验证管道。\`compress_message()\` 的调用点在上游注入当前会话的事实列表（\`MemoryStore.get_all_facts()\`），压缩完成后用向量相似度对比压缩结果提及的核心概念与事实列表是否匹配。不匹配的压缩结果标记为低可信度，下游的上下文构建可以据此决定是否使用这段压缩。
 
 另一条值得探索的路径是在 Lab 面板中增加「压缩诊断」控件——展示每次压缩的原文、压缩结果、以及压缩过程中的异常标记（\`suspected_hallucination\`）。用户可以看到哪次压缩被标注了可疑、为什么、以及原始文本是什么。这不仅是一个审计工具，本身也是一种透明化体验——让用户看到系统是怎样为自己的输出负责的。`,
     labLinks: [
@@ -1050,25 +1035,23 @@ graph TD
 GlassCortex 的遗忘引擎位于 \`src/memory/forget.py\`：
 
 \`\`\`python
-# ForgettingEngine.current_strength() — 计算当前强度
-def current_strength(self, episode: Episode) -> float:
-    elapsed = (datetime.now() - episode.timestamp).total_seconds()
-    return episode.initial_strength * math.exp(-episode.lambda_val * elapsed)
+# src/memory/forget.py — ForgettingEngine（艾宾浩斯衰减 + 召回增强）
+def current_strength(self, episode: EpisodeRow) -> float:
+    initial = episode["initial_strength"]
+    lam = episode["lambda"]
+    last_event = episode["last_recall"] or episode["timestamp"]
+    hours = (time.time() - last_event) / 3600
+    return initial * math.exp(-lam * hours)
 
-# ForgettingEngine.strengthen() — 召回后增强（ADR-003 落地）
-def strengthen(self, episode: Episode, boost: float = settings.strengthen_boost):
-    new_strength = min(episode.initial_strength + boost, settings.strength_cap)
-    episode.initial_strength = new_strength
+@staticmethod
+def strengthen(current_strength: float, boost: float = settings.strengthen_boost) -> float:
+    return min(settings.strength_cap, current_strength + boost)
 
-# ForgettingEngine.decay_all() — 全局衰减（可传入 lambda_override）
-def decay_all(self, lambda_override: float | None = None) -> list[DecayDelta]:
-    # 对每条情节计算衰减量，返回 delta 列表
+def decay_all(self, lambda_override: float | None = None) -> list[tuple[int, float, float]]:
+    # 对每条情节计算衰减量，返回 [(id, old_strength, new_strength), ...]
 \`\`\`
 
-每条记忆创建时（\`add_episode()\`），LLM 评估重要性并映射到 \`λ\`：
-- 高重要性（用户偏好、项目背景）→ λ = 0.0001（慢衰减）
-- 中重要性（技术讨论）→ λ = 0.0005（中等衰减）
-- 低重要性（闲聊寒暄）→ λ = 0.002（快衰减）
+每条记忆创建时（\`add_episode()\`）使用全局默认 λ：\`default_decay_lambda = 0.1\`（小时级），importance 默认 \`default_importance = 0.5\`。当前实现中 importance 与 λ 是两个**独立字段**，没有「LLM 评估重要性 → 映射 λ」的分档机制——所有情节衰减速度相同。
 
 ### 三种策略对比
 
@@ -1111,7 +1094,7 @@ GlassCortex 的多层存储架构（热/温/冷三层，Phase 54 TierClassifier 
     priority: "P1",
     confidence: { l0: 0.95, l1: 0.91, l2: 0.85, l3: 0.80 },
     overallConfidence: 0.80,
-    l0: "AI 的记忆固化不是从白板抄到硬盘——它通过三种手段确保关键信息不被遗忘：召回即固化（每次被用到就自动强化）、重要性分档（LLM 评估重要程度→分配不同衰减速率）、以及知识网络嵌入（新事实与已有三元组网络连接，节点越多越稳固）。GlassCortex 当前内置了前两种，多层存储（热/温/冷层间自动迁移）是下一阶段的方向。",
+    l0: "AI 的记忆固化不是从白板抄到硬盘——它通过三种手段确保关键信息不被遗忘：召回即固化（每次被用到就自动强化）、重要性分档衰减（创建时评估重要程度→分配不同衰减速率）、以及知识网络嵌入（新事实与已有三元组网络连接，节点越多越稳固）。GlassCortex 当前只内置了第一种（召回即固化）；importance 与 λ 是两个独立字段、各自使用全局默认值（0.5 / 0.1），没有「按重要性分档 λ」的实现；知识网络的显式利用是远期方向。",
     l1: `你告诉 AI「我的项目叫 GlassCortex，核心是记忆引擎」。当天它记得——但一周后呢？一个月后呢？在忘记之前如何让关键信息「粘住」？
 
 这个问题是遗忘策略的反面——如果说遗忘是「系统地放弃」，固化（consolidation）就是「系统地保留」。不是依赖用户反复强调，而是在系统层面做设计。
@@ -1131,11 +1114,9 @@ GlassCortex 的 \`ForgettingEngine\` 在每次召回时执行 \`strengthen()\`�
 - **优点**：零用户干预、零额外成本——用户正常对话就是在做「复习」。使用即强化，越常被需要的信息越牢固，天然符合帕累托法则。
 - **缺点**：信息必须被召回一次才能强化——如果一条关键信息在系统冷启动后从未被检索，它不会自动固化。而且 boost 值对所有记忆一视同仁——你不在乎的一条闲聊被频繁召回，强度蹭蹭涨，反而压过了真正重要的项目信息。
 
-### 手段二：重要性分档衰减 — 重要的事忘得慢
+### 手段二：重要性分档衰减 — 重要的事忘得慢（当前未实现）
 
-**核心思想：创建时就让 LLM 评估这条信息有多重要，根据重要性分配衰减速率 λ。** λ 越小，记忆力衰减越慢。
-
-GlassCortex 在情节（episode）创建时（\`store.py:add_episode()\`）让 LLM 评估对话轮次的重要性，映射到三个衰减档位：
+**核心思想：创建时就让 LLM 评估这条信息有多重要，根据重要性分配衰减速率 λ。** λ 越小，记忆力衰减越慢。这是教科书式的设计，但 GlassCortex 当前**尚未实现**——\`store.py:add_episode()\` 中 importance 与 λ 是两个独立字段，各自使用全局默认值（\`default_importance = 0.5\` / \`default_decay_lambda = 0.1\`），没有 LLM 重要性评估、也没有按重要性分档 λ 的映射。
 
 | 重要性档位 | λ（小时级） | 半衰期 | 典型场景 |
 |-----------|:---------:|:------:|---------|
@@ -1214,7 +1195,7 @@ def decay_all(self, lambda_override: float | None = None) -> list[tuple[int, flo
         new_s = initial * math.exp(-lam * hours)
 \`\`\`
 
-每条情节在创建时（\`store.py:add_episode()\`）由 LLM 评估重要性并设定 \`episode["lambda"]\`——写入即定终身。
+每条情节在创建时（\`store.py:add_episode()\`）使用 \`decay_lambda = settings.default_decay_lambda\`（0.1）——没有 LLM 评估重要性、也没有 λ 分档，写入即用统一默认值。
 
 **知识网络嵌入**—— \`src/memory/fact.py:_dedup_and_store()\` 的三元组链接：
 
@@ -1239,7 +1220,7 @@ for ex_dict, ex_triple in existing_triples:
 | 覆盖范围 | 仅被召回的记忆 | 所有创建的记忆 | 仅被成功三元组化的记忆 |
 | 最大优势 | 使用即强化，自然帕累托 | 保底：无需召回也不忘 | 网络效应，整体抗衰 |
 | 最大短板 | 从未召回的无法固化 | λ 静态，不能适应兴趣变化 | 依赖三元组抽取质量 |
-| GlassCortex 现状 | ✅ 已实现 | ✅ 已实现 | 🔧 部分（逐条存储，网络未显式利用） |
+| GlassCortex 现状 | ✅ 已实现 | ⏳ 未实现（importance/λ 独立默认值） | 🔧 部分（逐条存储，网络未显式利用） |
 
 ### 配置参数
 
@@ -1248,8 +1229,6 @@ for ex_dict, ex_triple in existing_triples:
 | \`strengthen_boost\` | 0.30 | 每次召回后强度增幅 |
 | \`strength_cap\` | 1.0 | 强度上限 |
 | \`default_decay_lambda\` | 0.1 | 全局默认 λ（小时级） |
-| \`default_strength_decay\` | 0.01 | 新情节默认强度衰减量 |
-| \`strength_calc_days\` | 30 | 初始强度折算天数基准 |
 
 > 💡 **实验提示**：创建新的 \`Settings\` 实例即可做 A/B 对比——比如测试不同 \`strengthen_boost\` 值（0.2 vs 0.4）对 Top-5 召回命中率的影响。`,
     l3: `### 当前方案的局限
@@ -1290,7 +1269,7 @@ GlassCortex 用三道防线解决这个问题，每道在不同的阶段拦截�
 
 **核心思想**：把每条记忆编码为 嵌入 向量，计算余弦相似度。超过阈值（默认 0.92）的视为近重复，只保留一条。
 
-这条防线在**检索召回阶段**运行：FAISS 返回 top-50 候选后，用贪心算法扫描一遍——按相似度降序排列，遍历时如果当前候选与已保留集合中任一向量余弦相似度 ≥ 0.92，就标记为重复并丢弃。
+这条防线在**检索召回阶段**运行：向量索引返回 top-20 候选后，用贪心算法扫描一遍——按相似度降序排列，遍历时如果当前候选与已保留集合中任一向量余弦相似度 ≥ 0.92，就标记为重复并丢弃。
 
 > 贪心去重：保留分数最高的 → 检查下一条与已保留的相似度 → 超过阈值就丢掉 → 继续扫描
 
@@ -1318,7 +1297,7 @@ graph LR
 
 | 匹配情况 | 判定 | 处理 |
 |---------|------|------|
-| (s, r, o) 完全相等 | 完全重复 | 旧事实置信度 +0.05~0.15，新事实不创建 |
+| (s, r, o) 完全相等 | 完全重复 | 旧事实置信度 +0.145，新事实不创建 |
 | (s, r) 相同但 o 不同 | 冲突 | 旧事实置信度 -0.2，新事实降权（0.1 起）创建 |
 | 无匹配 | 新事实 | 正常创建，初始置信度 0.6 |
 
@@ -1526,12 +1505,12 @@ GlassCortex 在 \`fact.py\` 中实现了这个机制。当新创建的三元组�
 
 | 事件 | 置信度变化 | 语义 |
 |------|:---------:|------|
-| 完全重复出现（merge） | +0.05~+0.15 | 「又有人这么说」→ 更可信 |
+| 完全重复出现（merge） | +0.145 | 「又有人这么说」→ 更可信 |
 | 冲突出现（conflict） | -0.20 | 「有人说不一致的话」→ 更可疑 |
 | 长期无冲突无支撑 | 不变 | 自然保持 |
 | 用户显式纠正 | 大幅降权 | 参考策略四 |
 
-> **关键洞见**：置信度仲裁的特点是**慢但稳**。单个冲突事件只造成 0.2 的波动，但如果有三次支撑性重复（+0.15×3=+0.45），一次冲突只能拉到 -0.20，净 +0.25——置信度更高了。
+> **关键洞见**：置信度仲裁的特点是**慢但稳**。单个冲突事件只造成 0.2 的波动，但如果有三次支撑性重复（+0.145×3≈+0.44），一次冲突只能拉到 -0.20，净 +0.24——置信度更高了。
 
 - **优点**：数据驱动——不需要预先设定「谁是对的」，置信度自动拟合证据分布。而且天然支持态度变化——如果用户真的从喜欢 Python 变成了不喜欢，近期会有持续的 conflict 事件，旧事实的置信度会在多次降权后自然低于新事实。
 - **缺点**：收敛慢——需要多次交互才能拉出置信度差距。冷启动阶段置信度接近的事实几乎无法区分。而且 merge/conflict 事件只来自三元组层面的精确匹配——如果态度变化是渐进的（"Python 还行"→"Python 有点烦"→"Python 写吐了"），每一步都不会触发 conflict（因为 (s,r) 完全相同才能触发），置信度仲裁就无效。
@@ -1540,11 +1519,7 @@ GlassCortex 在 \`fact.py\` 中实现了这个机制。当新创建的三元组�
 
 **核心思想：如果没法判断哪方对，那就假设最近的信息覆盖更早的信息。** 这是人类直觉——你今天说了 Python 写起来痛苦，那今天说的权重就该比一个月前的高。
 
-这条策略在 GlassCortex 中并非显式策略模式，而是内建于检索排序阶段——\`RecallEngine\` 的排序公式天然包含 \`recency\` 因子：
-
-> composite_score = similarity × w₁ + recency_score × w₂ + confidence × w₃
-
-其中 \`recency_score\` 根据记忆的最后访问时间动态生成。所以即使旧事实和新事实置信度相同，新近创建或召回的会排得更靠前。
+这条策略在 GlassCortex 中并非显式的独立排序项——\`RecallEngine\` 的排序公式是 \`composite_score = similarity × strength × importance\`（情节）或 \`similarity × confidence\`（事实）。时间因素已经内嵌在艾宾浩斯强度 \`strength\` 的指数衰减中（越久未召回 strength 越低），但没有独立的 \`recency_score\` 项——所以「最近的说法权重更高」是通过强度衰减间接体现的，而非一个显式的时间权重因子。
 
 - **优点**：直觉上合理——对话是天然的时序流，越新的对话越能反映用户的当前状态。不需要额外的仲裁逻辑，已经在排序公式里了。
 - **缺点**：时间不是真理——用户昨天说「不喜欢 Python 了」，今天说「还是 Python 香」→ 时间权重会让系统在两条信息之间反复横跳，每次都把最近说的事当作「正确答案」。而且时间权重会不分青红皂白地偏好所有新信息——新创建的闲聊事实（"我今天吃了火锅"）的 \`recency_score\` 高于重要的项目记忆（"核心架构用 TypeScript"），如果后者是三天前创建的。
@@ -1625,8 +1600,9 @@ if ex_triple == triple:
 **时间权重（检索排序）**—— RecallEngine 排序公式：
 
 \`\`\`python
-# recall.py: 综合分数 = 相似度 × w₁ + 新近度 × w₂ + 置信度 × w₃
-# recency_score 动态生成，最新使用的记忆 ≥ 最新创建的 ≥ 老记忆
+# recall.py: 综合分数 = 相似度 × 强度 × 重要性（情节）
+#                  或 = 相似度 × 置信度（事实）
+# 时间因素内嵌在艾宾浩斯强度中（越久未召回 strength 越低），无独立 recency 项
 \`\`\`
 
 ### 四条策略对比
@@ -1640,7 +1616,7 @@ if ex_triple == triple:
 | 可推翻性 | 可被新证据推翻 | 自动收敛 | 永远优先最近的 | 不可逆 |
 | 覆盖场景 | 三元组化内容 | 所有 tracking 的事实 | 全部记忆 | 任何可操作记忆 |
 | 最大弱点 | 只检测精确 (s,r) 冲突 | 冷启动阶段无效 | 时间 ≠ 真理 | 不规模化 |
-| GlassCortex 现状 | ✅ 已实现 | ✅ 已实现（置信度追踪） | ✅ 已实现（召回排序） | 🔧 部分（纠正入口已存在但未绑定） |
+| GlassCortex 现状 | ✅ 已实现 | ✅ 已实现（置信度追踪） | 🔧 部分（时间内嵌 strength，非独立项） | 🔧 部分（纠正入口已存在但未绑定） |
 
 ### 配置参数
 
@@ -1821,8 +1797,8 @@ def update_strength(self, episode_id: int, new_strength: float) -> None:
 | \`strengthen_boost\` | 0.30 | 每次召回后强度增幅 |
 | \`strength_cap\` | 1.0 | 强度上限 |
 | \`default_decay_lambda\` | 0.1 | 默认 λ（被动衰减速率） |
-| \`recall_top_k\` | 10 | 每次召回的最大命中数 |
-| \`recall_threshold\` | 0.05 | 召回强度阈值 |
+| \`recall_top_k\` | 5 | 每次召回的最大命中数 |
+| \`recall_threshold\` | 0.1 | 召回强度阈值 |
 
 > 💡 **实验提示**：调整 \`strengthen_boost\` 可以改变记忆更新的「灌溉力度」——设 0.5 则每次召回都是强心针，设 0.1 则影响微乎其微。建议在 0.2-0.4 区间做 A/B 对比，观察 7 天内 Top-5 召回命中率的变化。`,
     l3: `### 当前方案的局限
@@ -1969,19 +1945,24 @@ def init_db(self) -> None:
 **情节写入**—— \`store.py:add_episode()\`：
 
 \`\`\`python
-def add_episode(self, content: str, source: str = "user", importance: float = 0.5) -> int:
-    # 编码为向量 → FAISS 写入 → 获得 faiss_id
-    vec = self._embed(content)
-    faiss_id = self._index.add(vec.reshape(1, -1))
-    # 写入 SQLite
-    decay_lambda = self._compute_lambda(importance)  # 高重要性 → 低 λ
-    cursor = self._execute(
-        "INSERT INTO episodes (content, importance, lambda, faiss_id) VALUES (?, ?, ?, ?)",
-        (content, importance, decay_lambda, faiss_id),
+def add_episode(
+    self,
+    content: str,
+    importance: float = settings.default_importance,
+    decay_lambda: float = settings.default_decay_lambda,
+    faiss_id: int | None = None,
+    session_id: str | None = None,
+) -> int:
+    cursor = self._db.execute(
+        "INSERT INTO episodes (content, importance, lambda, faiss_id, session_id) "
+        "VALUES (?, ?, ?, ?, ?)",
+        (content, importance, decay_lambda, faiss_id, session_id),
     )
     self._db.commit()
     return cursor.lastrowid
 \`\`\`
+
+注意 \`add_episode()\` 本身**不做向量编码**——它只把结构化元数据写入 SQLite。向量的编码和 \`faiss_id\` 的分配发生在调用方（如 \`FactExtractor\` / \`ChatEngine\`），它们在调用前先 \`self._embed(content)\` → \`self._index.add(...)\` 拿到 faiss_id 再传入。
 
 **查询链**—— \`recall.py:RecallEngine.recall()\`：
 
@@ -2021,16 +2002,16 @@ for ep in episodes:
 | \`default_importance\` | 0.5 | 情节默认重要性 |
 | \`default_decay_lambda\` | 0.1 | 情节默认 λ |
 | \`fact_initial_confidence\` | 0.6 | 事实默认初始置信度 |
-| \`recall_top_k\` | 10 | 每次召回返回的 top-k 条 |
-| \`recall_search_k\` | 50 | FAISS 搜索的候选数 |
-| \`recall_threshold\` | 0.05 | 召回过滤阈值 |
+| \`recall_top_k\` | 5 | 每次召回返回的 top-k 条 |
+| \`recall_search_k\` | 20 | 向量搜索的候选数 |
+| \`recall_threshold\` | 0.1 | 召回过滤阈值 |
 
 > 💡 **实验提示**：\`resolved_db_path\` 指向 SQLite 文件路径——通过修改 \`settings\` 实例即可切换数据库副本做 A/B 对比。每条管道 trace 通过 \`delete_old_traces()\` 设置保留天数。`,
     l3: `### 当前方案的局限
 
 **单文件的性能天花板**：单一的 SQLite 文件在当前规模（数千至数万条情节 + 事实）下完全够用。但随着对话量和事实量的增长——特别是生产环境数月运行后——单文件瓶颈开始显现：读取和写入无法并行（SQLite 写操作是串行的）、冷热数据不分（所有数据在同一个文件，每次查询扫全表）、文件增长到 GB 级别后的备份和迁移成本上升。
 
-**FAISS 索引的维护成本**：\`IndexFlatIP\` 是暴力索引——精确但不可扩展。切换到 IVF 或 IndexLSH 需要重建索引，而重建期间检索不可用。而且删除操作需要同步维护 FAISS 和 SQLite 的一致性——当前 \`delete_episode()\` 和 \`delete_fact()\` 提供了删除接口，但 FAISS 索引的删除需要 \`IndexManager.remove_ids()\` 配合，缺少统一的 CRUD 事务边界。
+**FAISS 索引的维护成本**：\`IndexFlatIP\` 是暴力索引——精确但不可扩展。切换到 IVF 或 IndexLSH 需要重建索引，而重建期间检索不可用。而且删除操作需要同步维护 FAISS 和 SQLite 的一致性——当前 \`delete_episode()\` 和 \`delete_fact()\` 提供了删除接口，但 FAISS 索引的删除需要 \`IndexManager.remove_faiss_ids()\` 配合，缺少统一的 CRUD 事务边界。
 
 **缺少冷热分层**：当前所有数据在同一处（即使是低置信度、极少被召回的记忆也在完整的 SQLite + FAISS 存储中）。资源浪费在「保存所有」而非「保留有价值」。多层存储架构（热层 = 最近高频、温层 = 有价值但不活跃、冷层 = 归档或摘要）可以显著降低存储成本并提升热数据的查询速度。
 
@@ -2148,7 +2129,7 @@ graph TD
 #### \`get_predicate_tag_summary()\` — 画像的 SQL 引擎
 
 \`\`\`python
-def get_predicate_tag_summary(self, limit: int = 8) -> list[sqlite3.Row]:
+def get_predicate_tag_summary(self, limit: int = 10) -> list[dict[str, object]]:
     """按 (subject, relation) 分组聚合标签云数据"""
     cursor = self.conn.execute("""
         SELECT subject, relation,
@@ -2215,17 +2196,19 @@ CREATE TABLE fact_confidence_log (
 
 \`\`\`python
 # api/routers/profiles.py
-@router.post("/switch")
-def switch_profile(body: ProfileSwitchRequest, engines, ...):
-    old_store, *_ = engines
-    old_store.index.save()           # 保存当前 FAISS 索引
-    old_store.conn.close()           # 关闭当前 SQLite
-
+@router.post("/switch", response_model=ProfileSwitchResponse)
+def switch_profile(body, request, engines, settings):
     safe_name = Settings.sanitize_profile_name(body.name)
-    new_settings = Settings(user_profile=safe_name)
-    init_engines(settings_override=new_settings)  # 完全重启引擎
-    app.state.profile = safe_name
-    return {"current": safe_name}
+    store, idx, *_ = engines
+    if isinstance(idx, IndexManager):
+        idx.save(str(index_dir / INDEX_FILENAME))   # 保存当前索引
+    if isinstance(store, MemoryStore):
+        store.close()                               # 关闭当前 SQLite
+
+    profile_settings = Settings.from_flat(user_profile=safe_name)
+    new_engines = init_engines(settings_override=profile_settings)  # 完全重启引擎
+    request.app.state.engines = new_engines
+    return ProfileSwitchResponse(profile=safe_name, status="switched")
 \`\`\`
 
 注意这里的开销：切换 Profile 不是「换一个数据库文件指针」那么简单，而是**完整的引擎重建**。这是为了确保每个 Profile 的 SQLite 连接和 FAISS 索引完全不共享状态。
@@ -2288,7 +2271,7 @@ def switch_profile(body: ProfileSwitchRequest, engines, ...):
     priority: "P2",
     confidence: { l0: 0.90, l1: 0.85, l2: 0.78, l3: 0.74 },
     overallConfidence: 0.74,
-    l0: 'Phase 54 已交付热/温/冷三层记忆架构——TierClassifier 基于 recency + access + importance 三权重自动为每条记忆计算热力评分并分配 tier 字段（hot/warm/cold），TierRebalancer 在 consolidate_if_stale() 中检测超时未固化的记忆并触发层间迁移。通过 tier_enabled 配置开关启用（默认关闭，与 consolidation_enabled 协同工作）。三层各自享有不同的衰减策略和检索优先级——Hot 层记忆在上下文组装中优先注入，Cold 层记忆在 FAISS 检索范围中被排除以节省查询开销。',
+    l0: 'Phase 54 已交付热/温/冷三层记忆架构——TierClassifier 基于 recency + access + importance 三权重自动为每条情节计算热力评分并分配 tier 字段（hot/warm/cold），TierRebalancer 通过 rebalance_if_stale() 周期性重算分层并执行跨层迁移。通过 tier_enabled 配置开关启用（默认关闭）。分层影响检索优先级——Hot 层优先注入，Cold 层在向量检索范围中被排除以节省查询开销。',
     l1: `你问 AI「我的哪些记忆是热数据、哪些是冷数据？」——GlassCortex 的回答是：**已经有三层了**，它在 Phase 54（多层记忆分级）中作为 TierClassifier + TierRebalancer 交付。
 
 ---
@@ -2316,7 +2299,7 @@ def switch_profile(body: ProfileSwitchRequest, engines, ...):
 
 ### 层间迁移触发条件
 
-TierRebalancer（\`src/memory/consolidate.py\`）通过 \`consolidate_if_stale()\` 定期检查每条记忆的 \`last_consolidated_at\` 时间戳——当超过配置的 stale 阈值（默认 24 小时）时，重新运行 TierClassifier 计算热力评分并更新 tier。迁移规则：
+TierRebalancer（\`src/memory/tier.py\`）通过 \`rebalance_if_stale()\` 定期（默认 5 分钟间隔）重算所有情节的热力评分并更新 tier 字段。迁移规则：
 
 | 触发条件 | 迁移方向 | 代码位置 |
 |---------|:------:|---------|
@@ -2327,7 +2310,7 @@ TierRebalancer（\`src/memory/consolidate.py\`）通过 \`consolidate_if_stale()
 | 用户手动提升 importance > 0.7 | Cold → Warm | 下次分类周期自动升级 |
 
 \`\`\`python
-# TierClassifier 核心分类逻辑（src/memory/consolidate.py）
+# TierClassifier 核心分类逻辑（src/memory/tier.py）
 heat = (recency_weight * recency_score +
         access_weight * access_score +
         importance_weight * importance_score)
@@ -2360,49 +2343,52 @@ consolidation_enabled: bool = False  # 日终慢降温总开关
 
 | Phase | 交付 | 关键文件 |
 |:-----:|------|---------|
-| Phase 54 | TierClassifier + TierRebalancer（分类+迁移核心） | \`src/memory/consolidate.py\` |
+| Phase 54 | TierClassifier + TierRebalancer（分类+迁移核心） | \`src/memory/tier.py\` |
 | Phase 56 | ConsolidationCore（日终批量固化调度） | \`src/memory/consolidate.py\` |
 
 #### TierClassifier — 三权重热力评分（Phase 54）
 
 \`\`\`python
-# src/memory/consolidate.py — TierClassifier
+# src/memory/tier.py — TierClassifier（简化示意）
 class TierClassifier:
-    def __init__(self, recency_weight=0.5, access_weight=0.3, importance_weight=0.2):
-        self.recency_weight = recency_weight
-        self.access_weight = access_weight
-        self.importance_weight = importance_weight
+    def __init__(self, config: Settings = settings):
+        self.config = config
 
-    def classify(self, episode: dict) -> str:
-        recency_score = self._compute_recency(episode["last_recall"])
-        access_score = min(1.0, episode.get("access_count", 0) / 10.0)
-        importance_score = episode.get("importance", 0.5)
+    def compute_heat_score(self, episode, max_access_count=1, now=None) -> float:
+        # 时间新鲜度：指数衰减，半衰期 72h
+        last_recall = episode.get("last_recall")
+        hours_since = (now - float(last_recall if last_recall is not None else episode.get("timestamp", now))) / 3600.0
+        recency_score = 2.0 ** (-max(0.0, hours_since) / 72.0)
+        # 访问频率：跨全集归一化
+        access_count = episode.get("access_count", 0)
+        freq_score = min(access_count / max(1, max_access_count), 1.0)
+        # 重要性/强度：钳制后取平均
+        importance = episode.get("importance", 0.5)
+        strength = episode.get("initial_strength", 1.0)
+        importance_score = (min(importance, 1.0) + min(strength, 1.0)) / 2.0
+        # 加权求和（权重来自 config：0.4 / 0.3 / 0.3）
+        heat = (self.config.tier_recency_weight * recency_score
+                + self.config.tier_access_weight * freq_score
+                + self.config.tier_importance_weight * importance_score)
+        return float(max(0.0, min(1.0, heat)))
 
-        heat = (self.recency_weight * recency_score +
-                self.access_weight * access_score +
-                self.importance_weight * importance_score)
-
-        if heat >= 0.7:     return "hot"
-        elif heat >= 0.3:   return "warm"
-        return "cold"
+    def classify(self, episode, max_access_count=1, now=None) -> TierResult:
+        heat = self.compute_heat_score(episode, max_access_count, now)
+        return TierResult(episode_id=episode["id"], tier=self._score_to_tier(heat), heat_score=round(heat, 4))
 \`\`\`
 
 #### TierRebalancer — 层间迁移调度（Phase 54）
 
 \`\`\`python
-# src/memory/consolidate.py — TierRebalancer
+# src/memory/tier.py — TierRebalancer（简化示意）
 class TierRebalancer:
-    def consolidate_if_stale(self, store: MemoryStore) -> int:
-        """扫描 last_consolidated_at 超过阈值的记忆，重新分类。"""
-        stale = store.get_stale_episodes(threshold_hours=24)
-        classifier = TierClassifier()
-        migrated = 0
-        for ep in stale:
-            new_tier = classifier.classify(ep)
-            if new_tier != ep["tier"]:
-                store.update_tier(ep["id"], new_tier)
-                migrated += 1
-        return migrated
+    def rebalance_if_stale(self, interval_seconds: float = 300) -> dict | None:
+        """距上次重均衡超过 interval 时执行全量重分级（机会主义触发）。"""
+        if not self._config.tier_enabled:
+            return None
+        if time.time() - self._last_rebalance < interval_seconds:
+            return None
+        return self.rebalance_all()  # 全量重算热度 → set_episode_tiers_batch 写入
 \`\`\`
 
 #### Episodes 表结构（含 Phase 54/56 新增列）
@@ -2427,12 +2413,17 @@ CREATE TABLE episodes (
 在 \`recall()\` 中，Cold 层记忆被排除出 FAISS 检索范围：
 
 \`\`\`python
-# 召回时按 tier 过滤——Cold 层不进入 FAISS 检索
-if tier_enabled:
-    hot_warm_ids = store.get_episode_ids_by_tier(["hot", "warm"])
-    candidates = [(eid, ...) for eid in hot_warm_ids]
+# 召回时按 tier 过滤——Cold 层不进入向量检索（recall.py 内联实现，简化示意）
+if settings.tier_enabled:
+    hot_eps = [ep for ep in episodes if ep.get("tier") == "hot"]
+    warm_eps = [ep for ep in episodes if ep.get("tier") == "warm"]
+    # cold 层不做召回
+    scored = list(self._score_episodes(hot_eps, dist_map, threshold))
+    remaining = max(0, top_k - len(scored))
+    if remaining > 0:
+        scored.extend(self._score_episodes(warm_eps, dist_map, threshold)[:remaining])
 else:
-    candidates = all_episodes  # 回退到全部检索
+    scored = self._score_episodes(episodes, dist_map, threshold)
 \`\`\`
 
 在上下文组装中，Hot 层记忆获得注入优先级：
@@ -2453,7 +2444,7 @@ Phase 54+56 的三层架构已交付核心分类和迁移机制，但以下局�
 
 2. **Cold 层 FAISS 索引浪费**：Cold 层记忆从检索范围排除后，其 FAISS 向量仍占据索引空间。在 10 万+ 向量规模下，Cold 层占比可能超过 60%——这意味着 FAISS 索引中超过一半的向量「占着空间但不参与检索」。理想的方案是按 tier 分拆 FAISS 索引（Hot+Warm 一个索引，Cold 归档到磁盘），但当前所有记忆共享单个 \`IndexIDMap(IndexFlatIP)\`。
 
-3. **三权重需要针对部署场景调优**：默认权重（recency 0.5 / access 0.3 / importance 0.2）是通用设定——在问答型部署中 access 可能更重要（用户反复查同一知识点 = 高价值），在社交型部署中 recency 可能更关键。当前权重是硬编码的类常量，未通过配置暴露。
+3. **三权重需要针对部署场景调优**：默认权重（recency 0.4 / access 0.3 / importance 0.3）是通用设定——在问答型部署中 access 可能更重要（用户反复查同一知识点 = 高价值），在社交型部署中 recency 可能更关键。当前权重是硬编码的类常量，未通过配置暴露。
 
 4. **无迁移事件日志**：tier 字段更新不记录历史——「这条记忆什么时候从 Hot 降到了 Warm？」不可查询。对于需要记忆审计的场景（如合规），这是可观测性缺口。
 
@@ -2487,9 +2478,9 @@ Phase 54+56 的三层架构已交付核心分类和迁移机制，但以下局�
 
 **把文字变成向量，在高维空间找邻居。**
 
-每条记忆在创建时被编码为 嵌入 向量（768 维或更高），存入 FAISS 索引。查询时同样编码为向量，用余弦相似度找到最近的 k 条候选项。
+每条记忆在创建时被编码为 384 维 嵌入 向量（all-MiniLM-L6-v2），存入向量索引。查询时同样编码为向量，用余弦相似度找到最近的 k 条候选项。
 
-> 查询「Python 项目」→ 嵌入 向量 → FAISS.top_k(50) → 返回 50 条最相似的记忆
+> 查询「Python 项目」→ 嵌入 向量 → 向量索引.top_k(20) → 返回 20 条最相似的记忆
 
 - **强项**：理解语义——「编程」能匹配到「写代码」，「猫」能匹配到「宠物」
 - **盲区**：同义词可能高相似度但实际不相关（「Python 项目」和「Python 语言教程」语义接近但你可能只想要项目信息）；对罕见实体名敏感度不够（你的猫叫「Mochi」——嵌入 模型可能把它当成「日本年糕」）
@@ -2536,7 +2527,7 @@ GlassCortex 的 MMR 实现在 \`src/memory/recall.py:140-212\`（\`mmr_rerank()\
 
 在实际查询中，三条路线不是「选一条用」，而是**并行执行后合并**：
 
-1. **语义 FAISS**：top-50 候选
+1. **语义检索**：top-20 候选
 2. **关键词 BM25**：top-20 候选（精确匹配补盲）
 3. **图谱遍历**：1-2 hop 找到间接关联节点 → 反查记忆
 
@@ -2546,10 +2537,10 @@ GlassCortex 的 MMR 实现在 \`src/memory/recall.py:140-212\`（\`mmr_rerank()\
 %% title: 图：混合召回流程
 graph TD
     Q["🔍 用户查询<br/>'我之前说的那个 Python 项目叫什么？'"]
-    Q --> EMBED["🔢 嵌入<br/>文本 → 768维向量"]
+    Q --> EMBED["🔢 嵌入<br/>文本 → 384维向量"]
     Q --> KEYWORD["📝 关键词提取<br/>实体识别 → BM25"]
     Q --> GRAPH["🕸️ 图遍历<br/>实体 → 1-hop → 2-hop"]
-    EMBED --> FAISS["FAISS 索引<br/>余弦相似度 top-50"]
+    EMBED --> FAISS["向量索引<br/>余弦相似度 top-20"]
     KEYWORD --> BM25["FTS / BM25<br/>精确匹配 top-20"]
     GRAPH --> NEIGHBORS["关联节点<br/>反查记忆"]
     FAISS --> MERGE["🔀 候选合并<br/>去重 → 综合评分"]
@@ -2710,7 +2701,7 @@ graph TD
     NEW["📥 新事实<br/>'用户 — 工作地点 → 上海'"]
     NEW --> CHECK["🔍 与已有事实比对<br/>predicate_key = (用户, 工作地点)"]
     CHECK --> MATCH{"匹配结果？"}
-    MATCH -->|"(s,r,o) 完全一致"| MERGE["📈 置信度增强<br/>旧事实 +0.05~0.15"]
+    MATCH -->|"(s,r,o) 完全一致"| MERGE["📈 置信度增强<br/>旧事实 +0.145"]
     MATCH -->|"(s,r) 相同, o 不同"| CONFLICT["⚡ 冲突检测"]
     MATCH -->|"无匹配"| NEW_FACT["🆕 正常创建<br/>置信度 0.6"]
 
@@ -2871,7 +2862,7 @@ def predicate_key(self) -> tuple[str, str]:
 
 ### 前沿方向
 
-**贝叶斯置信度更新**：当前置信度是简单的加减法（+0.05 增强，-0.2 冲突）。如果改用贝叶斯更新——把每次新证据视为一次似然更新（likelihood），先验置信度（prior）经过贝叶斯公式得到后验（posterior）——结果会更平滑，且天然处理「多次弱证据 vs 一次强证据」的权衡。本项目中可以引入 Beta 分布作为置信度的概率表示。
+**贝叶斯置信度更新**：当前置信度是简单的加减法（+0.145 增强，-0.2 冲突）。如果改用贝叶斯更新——把每次新证据视为一次似然更新（likelihood），先验置信度（prior）经过贝叶斯公式得到后验（posterior）——结果会更平滑，且天然处理「多次弱证据 vs 一次强证据」的权衡。本项目中可以引入 Beta 分布作为置信度的概率表示。
 
 **冲突图（Conflict Graph）**：将冲突关系建模为图——节点是事实，边是冲突关系。图的连通分量（connected components）标识出同一主题的冲突簇，可以在一个连通分量内部做联合推理（而不是当前的单条独立仲裁）。冲突图还可以支持「冲突传播」——如果节点 A 与 B 冲突，且 B 与 C 通过知识图谱边相连，那么 A 和 C 之间可能存在间接冲突。
 
@@ -2997,7 +2988,7 @@ graph TD
 
 \`\`\`python
 # src/memory/store.py:271-285
-def get_predicate_tag_summary(self, limit: int = 8) -> list[sqlite3.Row]:
+def get_predicate_tag_summary(self, limit: int = 10) -> list[dict[str, object]]:
     """按 (subject, relation) 分组聚合标签云数据"""
     cursor = self.conn.execute("""
         SELECT subject, relation,
@@ -3077,7 +3068,7 @@ def switch_profile(body: ProfileSwitchRequest, engines, ...):
 | \`fact_initial_confidence\` | 0.6 | 新事实初始值，决定标签出现时的初始置信度 |
 | \`user_profile\` | "default" | 当前活跃 Profile（全量重建的目标目录） |
 | \`profile_data_dir\` | "data/{name}" | Profile 数据目录，全量重建的基本单位 |
-| \`tag_summary_limit\` | 8（硬编码） | 标签云最大标签数 |
+| \`tag_summary_limit\` | 10（store 默认；API 端点 Query 默认 8） | 标签云最大标签数 |
 
 > 🟢 置信度: 0.82`,
     l3: `### 当前局限
@@ -3300,7 +3291,7 @@ GlassCortex 的可解释性设计分三层，由浅入深：
 
 - **相似度**：查询向量与记忆向量的余弦相似度。0.95 = 「几乎完全相关」，0.3 = 「勉强沾边」。由 嵌入 模型计算，是纯数学运算——不存在「AI 觉得相关」这种黑盒。
 - **强度**：记忆的当前艾宾浩斯强度 S(t) = S₀ × e^(-λ × t)。昨天刚聊过的记忆强度 ≈ 0.95，三个月前的可能衰减到 0.05。强度告诉你「这条记忆有多'鲜活'」。
-- **重要性**：抽取时 LLM 赋予的初始权重（0-1）。用户说「记住，我家密码是 123456」→ 重要性 0.95；「今天天气不错」→ 重要性 0.1。
+- **重要性**：情节创建时写入的 \`importance\` 字段（默认 \`default_importance = 0.5\`，非 LLM 评估）。用户说「记住，我家密码是 123456」和「今天天气不错」默认 importance 相同（0.5），除非调用方显式传入。
 
 在 OnionPanel 中，每条召回记忆展开后可以看到当前强度和置信度进度条——用户不需要理解艾宾浩斯公式，只需要看到「这条记忆还剩 23% 的活跃度」。
 
@@ -3312,7 +3303,7 @@ GlassCortex 的可解释性设计分三层，由浅入深：
 
 | 排除原因 | 说明 | 示例 |
 |---------|------|------|
-| **语义去重** | 与已选候选项余弦相似度 > 0.95，视为重复 | 「我的猫叫汤圆」和「我家猫叫汤圆」→ 保留一条 |
+| **语义去重** | 与已选候选项余弦相似度 > 0.92，视为重复 | 「我的猫叫汤圆」和「我家猫叫汤圆」→ 保留一条 |
 | **MMR 牺牲** | MMR 算法为增加多样性主动牺牲的相关项 | 前 5 条全是「Python 项目」相关 → MMR 故意插入一条不同的 |
 | **强度截断** | 强度低于 recall_threshold (0.1)，视为已遗忘 | 一年前的闲聊强度衰减到 0.03 → 不出现在结果中 |
 
@@ -3329,7 +3320,7 @@ self.last_regret = analyze_regret(deduped_items, mmr_dropped, [])
 
 当前系统的混合召回有三条路线（详见 q2.14），但每条召回结果**尚未标注**它是从哪条路线来的。这是可解释性的下一块拼图：
 
-- **语义路线 (FAISS)**：向量余弦相似度 top-50 → 标注为「语义关联」
+- **语义路线 (向量检索)**：向量余弦相似度 top-20 → 标注为「语义关联」
 - **关键词路线 (BM25)**：精确词匹配 → 标注为「关键词命中 'Python 项目'」
 - **图谱路线**：实体关系遍历 → 标注为「通过 '张三' → co-worker → '李四' 间接关联」
 
@@ -3343,7 +3334,7 @@ self.last_regret = analyze_regret(deduped_items, mmr_dropped, [])
 %% title: 图：端到端召回可解释性全景
 graph TD
     Q["🔍 用户查询<br/>'我之前说的那个 Python 项目叫什么？'"]
-    Q --> EMBED["嵌入 → FAISS 粗筛<br/>top-50 候选项"]
+    Q --> EMBED["嵌入 → 向量粗筛<br/>top-20 候选项"]
     Q --> KEYWORD["关键词提取 → BM25<br/>精确匹配 top-20"]
     Q --> GRAPH["实体识别 → 图谱遍历<br/>1-2 hop 间接关联"]
     EMBED --> POOL["🔀 候选池合并<br/>去重 → 综合评分"]
@@ -3463,7 +3454,7 @@ export interface RecallItem {
 
 - \`recall_threshold = 0.1\`：强度低于此值 → 软遗忘排除。这个阈值本身就是可解释性参数——设太低意味着「几乎不遗忘」，设太高意味着「稍久不用就被排除」
 - \`mmr_lambda = 0.7\`：相关性 vs 多样性的权衡。λ=1.0 → 纯相关性（可能全是相似项）；λ=0.0 → 纯多样性（可能不相关）
-- \`semantic_dedup_threshold = 0.95\`：余弦相似度超过此值视为重复。这个值影响「去重太激进（丢信息）」vs「去重太保守（有冗余）」的权衡`,
+- \`semantic_dedup_threshold = 0.92\`：余弦相似度超过此值视为重复。这个值影响「去重太激进（丢信息）」vs「去重太保守（有冗余）」的权衡`,
     l3: `### 研究前沿
 
 **从「分数解释」到「反事实解释」**：当前系统能告诉你「这条记忆得分 0.85」，但更好的问题是「如果查询词改成 X，这条记忆的得分会变成多少？」反事实解释（Counterfactual Explanation）在推荐系统中已有成熟应用——「你看到这个商品是因为你买过 A；如果你没买过 A，它不会出现在这里」。记忆系统同理：如果用户没有三个月前提过「Python 项目」，这次查询会召回什么？这种「假设性推理」是解释性 AI 的前沿方向。
@@ -3504,7 +3495,7 @@ export interface RecallItem {
 |:-----|:----------:|:-------------------:|
 | **FactExtractor** | 第一条消息 → 第一次 LLM 调用 → 抽取第一批三元组 | 已积累 3000-8000 条事实，每次抽取带已有事实列表去重 |
 | **facts 表** | 0 行 | 数千行 (subject, relation, object) 三元组 |
-| **RecallEngine** | FAISS 索引空 → \`top_k(50)\` 返回 0 → 上下文无记忆注入 | FAISS 索引数百向量 → 每次召回 5-15 条相关记忆 |
+| **RecallEngine** | 向量索引空 → \`top_k(20)\` 返回 0 → 上下文无记忆注入 | 向量索引数百向量 → 每次召回 5-15 条相关记忆 |
 | **ForgettingEngine** | \`decay_all()\` 处理 0 行 → 无衰减开销 | 每次衰减遍历数千情节 |
 | **Profile 页** | 标签云为空：「AI 还在了解你，暂无标签…」 | 标签云展示 8 个高置信度标签 |
 | **ChatEngine** | 对话基于 LLM 通用知识 → 回应通用但安全 | 对话结合召回记忆 → 回应个性化但可能受记忆偏差影响 |
@@ -3579,21 +3570,16 @@ GlassCortex 选择了**透明策略**：Profile 页面的空状态明确显示�
 #### 冷启动下的 FactExtractor：第一条抽取调用
 
 \`\`\`python
-# src/memory/fact.py
-def extract_and_store(self, user_msg: str, assistant_msg: str, existing_facts: list) -> list[Triple]:
-    """从一轮对话中抽取事实并存入存储。
+# src/memory/fact.py:70-166 — extract_and_store（简化示意）
+def extract_and_store(self, user_msg: str, assistant_msg: str, source_episode_id: int):
+    """从一轮对话中抽取事实并存入存储，返回 (fact_ids, trace_dict)。
 
-    冷启动时，existing_facts 为空列表。
-    系统 prompt 中的「已有事实列表」为空——LLM 不会收到去重指令中的「不重复」部分。
-    这意味着第一条抽取不会有冲突检测——所有抽取的三元组都是新事实。
+    冷启动时，existing_facts 为空列表——LLM 抽取 prompt 中的「已有事实列表」为空，
+    第一条抽取不会有冲突检测，所有三元组都按新事实入库。
     """
-    triples = self._extract_via_api(user_msg, assistant_msg, existing_facts)
-    stored = []
+    triples, api_trace = self._extract_via_api(user_msg, assistant_msg, [])
     for t in triples:
-        result = self._dedup_and_store(t, existing_facts)
-        if result is not None:
-            stored.append(result)
-    return stored
+        self._dedup_and_store(t, [], source_episode_id)
 \`\`\`
 
 冷启动时 \`existing_facts\` 为 \`[]\`，\`_dedup_and_store()\` 的冲突检测逻辑（\`predicate_key 匹配→加分/扣分\`）不会触发任何分支——所有三元组直接入库，初始置信度 0.6。
@@ -3602,19 +3588,14 @@ def extract_and_store(self, user_msg: str, assistant_msg: str, existing_facts: l
 
 \`\`\`python
 # src/memory/recall.py — 简化
-def recall(self, query: str, top_k: int = 5) -> list[RecallResult]:
-    # 1. Embed query
-    query_vec = self.embedder.embed(query)
-
-    # 2. FAISS search — 冷启动时 IndexFlatIP 维度正确但向量数为 0
-    scores, indices = self.index.search(query_vec.reshape(1, -1), top_k * 10)
-    # scores = [[]], indices = [[]] — 空结果
-
-    # 3. 结果为空 → 后续 mmr_rerank() 处理 0 行 → 返回 []
-    return []  # 空召回
+def recall(self, query, top_k=..., search_k=..., threshold=..., strengthen=True):
+    vec = self.embed(query)                        # 1. Embed query
+    candidates = self.index.search(vec, k=search_k)  # 2. 向量搜索，空索引返回 []
+    if not candidates:
+        return []                                  # 3. 空召回
 \`\`\`
 
-注意：FAISS 索引在冷启动时维度（768）已经正确初始化——索引对象已经创建，只是内部向量数量为 0。\`search()\` 调用正常执行，但返回空数组。这不是错误——是设计预期。
+注意：向量索引在冷启动时维度（384）已经正确初始化——索引对象已经创建，只是内部向量数量为 0。\`search()\` 调用正常执行，但返回空数组。这不是错误——是设计预期。
 
 #### 冷启动下的 ForgettingEngine：空衰减
 
@@ -3684,7 +3665,7 @@ ForgettingEngine 在冷启动时的行为与热状态完全相同——只是处
 
 2. **无冷启动引导体验**：Profile 页的空状态虽然描述了当前状态和后续行为，但没有主动引导用户提供画像信息。一个结构化的冷启动对话（「让我先了解一下你：你喜欢什么编程语言？你主要用什么工具？）可以显著加速画像形成，但需要专门的冷启动对话策略模块。
 
-3. **FAISS 索引空性能浪费**：冷启动时 FAISS 索引对象已经分配了 768 维度的内存空间。在向量数 < 10 时，FAISS \`search()\` 的性能开销（索引搜索本身）远大于直接在 SQLite 中做近邻搜索。小索引的 FAISS 搜索是一个被接受但次优的冷启动体验。
+3. **向量索引空性能浪费**：冷启动时索引对象已经分配了 384 维度的内存空间。在向量数 < 10 时，FAISS \`search()\` 的性能开销（索引搜索本身）远大于直接在 SQLite 中做近邻搜索。小索引的 FAISS 搜索是一个被接受但次优的冷启动体验。
 
 ---
 
@@ -4017,23 +3998,28 @@ def decay_all(self, lambda_override: float | None = None) -> list[tuple[int, flo
 #### 手动清理 — 针对特定事实精确删除
 
 \`\`\`python
-# src/memory/store.py:238-244
+# src/memory/store.py:622-627
 def delete_fact(self, fact_id: int) -> bool:
-    cur = self._execute("DELETE FROM facts WHERE id = ?", (fact_id,))
-    if cur.rowcount == 0:
-        return False
-    return True
+    """删除 fact 及其置信度历史。返回是否成功删除。"""
+    self._db.execute("DELETE FROM fact_confidence_log WHERE fact_id = ?", (fact_id,))
+    cursor = self._db.execute("DELETE FROM facts WHERE id = ?", (fact_id,))
+    self._db.commit()
+    return cursor.rowcount > 0
 
-# src/memory/store.py:213-225
+# src/memory/store.py:597-609
 def delete_episode(self, episode_id: int) -> bool:
-    faiss_ids = self.get_faiss_ids_for_episode(episode_id)
-    if faiss_ids:
-        self.index_manager.remove_faiss_ids(faiss_ids)
-    cur = self._execute("DELETE FROM episodes WHERE id = ?", (episode_id,))
-    return cur.rowcount > 0
+    """删除 episode，级联删除关联的 recall_log、fact_confidence_log 和 facts。"""
+    self._db.execute(
+        "DELETE FROM fact_confidence_log WHERE fact_id IN "
+        "(SELECT id FROM facts WHERE source_episode_id = ?)", (episode_id,))
+    self._db.execute("DELETE FROM recall_log WHERE episode_id = ?", (episode_id,))
+    self._db.execute("DELETE FROM facts WHERE source_episode_id = ?", (episode_id,))
+    cursor = self._db.execute("DELETE FROM episodes WHERE id = ?", (episode_id,))
+    self._db.commit()
+    return cursor.rowcount > 0
 \`\`\`
 
-注意 \`delete_episode()\` 会自动清理 FAISS 索引中的向量——不只是 SQL 删除，向量索引也会同步移除，避免孤立向量占用索引空间。
+注意：\`delete_episode()\` 只做 SQL 层级的级联删除，**不自动清理向量索引**。需要清理 FAISS 向量时，调用方须先用 \`get_faiss_ids_for_episode()\` 收集 faiss_id，再调 \`IndexManager.remove_faiss_ids()\` 移除（如 \`ForgettingEngine.forget_session()\` 的会话定向遗忘链路）。
 
 #### 批量重置强度的底层支持
 
@@ -4153,23 +4139,27 @@ GlassCortex 的记忆系统是一个**事实事件库**——每条记录是 \`(
 #### 事实存储 — 无因果字段
 
 \`\`\`python
-# src/memory/store.py:247-266
+# src/memory/store.py:631-649 — add_fact（简化示意）
 def add_fact(
     self,
-    subject: str,
-    relation: str,
-    obj: str,
-    confidence: float = settings.fact_initial_confidence,
-    **kwargs: object,
+    content: str,
+    confidence: float = settings.default_confidence,
+    source_episode_id: int | None = None,
+    faiss_id: int | None = None,
+    subject: str | None = None,
+    relation: str | None = None,
+    object: str | None = None,
 ) -> int:
-    cur = self._execute(
-        "INSERT INTO facts (subject, relation, object, confidence) VALUES (?, ?, ?, ?)",
-        (subject, relation, obj, confidence),
+    cursor = self._db.execute(
+        "INSERT INTO facts (content, confidence, source_episode_id, faiss_id, "
+        "subject, relation, object) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (content, confidence, source_episode_id, faiss_id, subject, relation, object),
     )
-    return cast(int, cur.lastrowid)
+    self._db.commit()
+    return cursor.lastrowid
 \`\`\`
 
-注意 \`add_fact()\` 的参数和表结构：只有 subject / relation / object / confidence——没有 \`caused_by\`、\`causal_strength\` 或任何因果边字段。
+注意 \`add_fact()\` 的入参是完整的 \`content + confidence + source_episode_id + faiss_id + subject/relation/object\`——没有 \`caused_by\`、\`causal_strength\` 或任何因果边字段。
 
 #### 情节存储 — 只有时间戳
 
@@ -4196,16 +4186,10 @@ episodes 表结构（来自 \`schema.sql\`）：id / content / timestamp / impor
 #### 召回逻辑 — 时间和相似度驱动
 
 \`\`\`python
-# src/memory/recall.py:42-130
-def recall(
-    self,
-    query: str,
-    embedding: list[float],
-    n_results: int = 5,
-    traces: dict[str, list[TraceEvent]] | None = None,
-) -> list[dict[str, object]]:
-    # 1. FAISS 相似度搜索
-    # 2. 时间加权（新鲜度提升）
+# src/memory/recall.py:42-150
+def recall(self, query, top_k=..., search_k=..., threshold=..., strengthen=True):
+    # 1. 向量相似度搜索（语义粗筛）
+    # 2. 语义去重 → 评分（相似度 × 强度 × 重要性）
     # 3. MMR 多样性重排
     # 4. 按 composite_score 返回 Top-K
     # 全程无因果链分析
@@ -4313,22 +4297,27 @@ CREATE TABLE causal_edges (
 #### add_fact — 所有事实一视同仁
 
 \`\`\`python
-# src/memory/store.py:247-266
+# src/memory/store.py:631-649 — add_fact（简化示意）
 def add_fact(
     self,
-    subject: str,
-    relation: str,
-    obj: str,
-    confidence: float = settings.fact_initial_confidence,  # 全局 0.6
+    content: str,
+    confidence: float = settings.default_confidence,
+    source_episode_id: int | None = None,
+    faiss_id: int | None = None,
+    subject: str | None = None,
+    relation: str | None = None,
+    object: str | None = None,
 ) -> int:
-    cur = self._execute(
-        "INSERT INTO facts (subject, relation, object, confidence) VALUES (?, ?, ?, ?)",
-        (subject, relation, obj, confidence),
+    cursor = self._db.execute(
+        "INSERT INTO facts (content, confidence, source_episode_id, faiss_id, "
+        "subject, relation, object) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (content, confidence, source_episode_id, faiss_id, subject, relation, object),
     )
-    return cast(int, cur.lastrowid)
+    self._db.commit()
+    return cursor.lastrowid
 \`\`\`
 
-不管事实来源是用户直接说的还是系统推断的，都用同一个 \`fact_initial_confidence = 0.6\`。
+不管事实来源是用户直接说的还是系统推断的，都用同一个 \`fact_initial_confidence = 0.6\`（FactExtractor 路径始终显式传此值；\`add_fact()\` 签名的默认参数才是 \`default_confidence = 0.5\`，但该默认值从不被事实抽取路径命中）。
 
 #### _dedup_and_store — 处理冲突时也无差别
 
@@ -4487,17 +4476,12 @@ def add_episode(
 #### 对话管线 — 无情绪分析步骤
 
 \`\`\`python
-# src/memory/fact.py:68-162
-def extract_and_store(
-    self,
-    user_message: str,
-    assistant_message: str,
-    max_retries: int = 3,
-) -> int:
+# src/memory/fact.py:70-166
+def extract_and_store(self, user_msg: str, assistant_msg: str, source_episode_id: int):
     # 1. 调用 LLM 抽取事实
     # 2. 去重+冲突检测
     # 3. 入库
-    # 全程没有对 user_message 做情绪分析
+    # 全程没有对 user_msg 做情绪分析
 \`\`\`
 
 #### Episode Schema — importance 字段
@@ -4922,8 +4906,8 @@ def mmr_rerank(
             ]
             max_sim = max(
                 (cosine_similarity(
-                    vec_cache.get(fid, np.zeros(768)),
-                    vec_cache.get(sfid, np.zeros(768))
+                    vec_cache.get(fid, np.zeros(384)),
+                    vec_cache.get(sfid, np.zeros(384))
                 ) for sfid in sel_fids if sfid in vec_cache),
                 default=0.0,
             ) if sel_fids else 0.0
@@ -5095,7 +5079,7 @@ clamped to [cooldown_min_importance, 1.0]
 ### 配置全景
 
 \`\`\`python
-# src/config.py:111-121 — 10 个 consolidation 参数
+# src/config.py:266-279 — 10 个 consolidation 参数
 consolidation_enabled: bool = False       # 总开关，默认关闭
 consolidation_interval_seconds: float = 86400.0  # 触发间隔 (24h)
 consolidation_cooldown_rate: float = 0.02 # 每次降温 2%
