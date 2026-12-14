@@ -35,10 +35,10 @@ LLM API 在每次调用后的 response 中返回 \`usage.prompt_tokens\` 和 \`u
 
 完全不依赖 tokenizer，用简单的字符统计规则估算：「中文约每 4 个字符 = 1 个 Token，英文约每 3 个字符 = 1 个 Token」[^token-est]。
 
-[^token-est]: 这个规则来自 GlassCortex 项目 \`src/context/overflow_sim.py\` 的 \`_estimate_tokens()\` 函数。它不是随便拍脑袋的——中文 UTF-8 编码每个字 3 字节，加上 LLM 常用的 BPE tokenizer 倾向于把常见中文字单独编码，所以 ~4 字符/Token 是一个合理的启发式。英文单词平均 4-5 个字母，BPE 把常见词根拆成子词，~3 字符/Token 也是合理的。
+[^token-est]: 这个规则来自 GlassCortex 项目 \`src/context/overflow_sim.py\` 的 \`estimate_tokens()\` 函数。它不是随便拍脑袋的——中文 UTF-8 编码每个字 3 字节，加上 LLM 常用的 BPE tokenizer 倾向于把常见中文字单独编码，所以 ~4 字符/Token 是一个合理的启发式。英文单词平均 4-5 个字母，BPE 把常见词根拆成子词，~3 字符/Token 也是合理的。
 
 \`\`\`python
-def _estimate_tokens(text: str) -> int:
+def estimate_tokens(text: str) -> int:
     cjk = sum(1 for c in text if "一" <= c <= "鿿")  # 统计中文字符数
     other = len(text) - cjk                            # 非中文字符数
     Tokens = math.ceil(cjk / 4) + math.ceil(other / 3)
@@ -76,7 +76,7 @@ total:        15 次操作, 消耗 20,390 Token (含节省 1,190)
 | 调用前（Claude） | 无公开 tokenizer → 用字符启发式估算 | ~80-90% |
 | 溢出模拟（任何模型） | 字符启发式估算 | ~80-90% |
 
-对于 GlassCortex 使用的 DeepSeek 模型，因为 DeepSeek 没有公开 tokenizer，项目采用了折中方案——API 调用后用 \`response.usage\` 做精确结算，调用前和模拟场景用 \`_estimate_tokens()\` 做启发式估算。两者的偏差通常在 15% 以内，对于「判断是否会溢出上下文窗口（context window）」这个使用场景来说够用[^precision]。
+对于 GlassCortex 使用的 DeepSeek 模型，因为 DeepSeek 没有公开 tokenizer，项目采用了折中方案——API 调用后用 \`response.usage\` 做精确结算，调用前和模拟场景用 \`estimate_tokens()\` 做启发式估算。两者的偏差通常在 15% 以内，对于「判断是否会溢出上下文窗口（context window）」这个使用场景来说够用[^precision]。
 
 [^precision]: 假如真实 Token 数是 4000，估算误差 15% 意味着估算范围 3400-4600。如果你设置的上下文窗口是 4096，这个误差确实可能导致误判（实际 4000 < 4096，但估算成了 4500 > 4096）。实际工程中通常加一个安全余量——估算超过窗口 80% 就触发预警，而不是等到 100%。
 
@@ -158,7 +158,7 @@ TokenLedger 的数据在三个地方消费：
 
 ### GlassCortex 后续方向
 
-Phase 29 的 Token 预算机制（四区动态配比）已将 \`_estimate_tokens()\` 从独立的估算函数升级为预算管理系统的核心——不是「估算一下大概多少」，而是「system 区还有 300 Token 预算，这条召回记忆 180 Token——塞进去还是丢掉？」\`compute_partitions()\` 在每次上下文组装时动态推导各分区 Token 占用。
+Phase 29 的 Token 预算机制（四区动态配比）已将 \`estimate_tokens()\` 从独立的估算函数升级为预算管理系统的核心——不是「估算一下大概多少」，而是「system 区还有 300 Token 预算，这条召回记忆 180 Token——塞进去还是丢掉？」\`compute_partitions()\` 在每次上下文组装时动态推导各分区 Token 占用。
 
 > 置信度：0.90`,
   },
@@ -179,10 +179,10 @@ AI 省 Token 的逻辑完全一样。省 Token 不是「少说话」——那样
 
 最理想的节省——**已经算过的东西不算第二遍**。
 
-在 GlassCortex 中，\`EmbeddingCache\` 用 FAISS 索引缓存文本的嵌入（embedding）向量。用户说「我喜欢猫」，第一次调用嵌入 API 算出向量（vector）存下来。第二天用户又说「我喜欢猫」——直接从 FAISS 索引中取，一次 API 调用都不花。\`FactExtractor\` 同样缓存事实抽取结果——同一条消息不抽两次三元组。
+在 GlassCortex 中，\`EmbeddingCache\` 用 \`OrderedDict\` 做**精确文本匹配**缓存文本的嵌入（embedding）向量。用户说「我喜欢猫」，第一次嵌入（embed）算出向量（vector）存下来。第二天用户又说「我喜欢猫」——直接从内存字典中取，一次嵌入推理都不花。\`FactCache\` 同样缓存事实抽取结果——同一 \`(user_msg, assistant_msg, fact_state_hash)\` 组合不抽两次三元组。
 
 \`\`\`python
-# src/cache.py — EmbeddingCache.get() 命中时记录节省
+# src/cache/_core.py — EmbeddingCache.get() 命中时记录节省
 if self._ledger is not None:
     self._ledger.record_cache_hit("embedding", tokens_saved)
 \`\`\`
@@ -197,14 +197,14 @@ if self._ledger is not None:
 
 \`\`\`python
 # src/chat/engine.py — compress_message() 流程（简化）
-original_tokens = _estimate_tokens(content)         # 压缩前 Token 数
+original_tokens = estimate_tokens(content)         # 压缩前 Token 数
 response = self.client.chat.completions.create(      # 同步调用 LLM 生成摘要
     model=self.model,
     messages=[{"role": "user", "content": compression_prompt}],
-    max_tokens=256,
+    max_tokens=128,
 )
 summary = response.choices[0].message.content
-compressed_tokens = _estimate_tokens(summary)        # 压缩后 Token 数
+compressed_tokens = estimate_tokens(summary)        # 压缩后 Token 数
 
 # 压缩调用本身的 Token 消耗也记账
 self._ledger.record("compression",
@@ -218,7 +218,7 @@ self._ledger.record_compression_savings(saved)       # 记账
 
 压缩的本质是**用少量 Token（调用压缩 LLM 的消耗 + 摘要本身的 Token）换取大量 Token 的节省（原文不再占用上下文窗口）**。净收益取决于原文长度——原文 500 Token 压缩成 30 Token 摘要，即使压缩调用花了 80 Token，净省 390 Token。
 
-> **权衡**：压缩调用本身也花 Token（system prompt + 原文 + 输出）。如果原文只有 100 Token，压缩调用的开销可能比省下来的还多。这就是为什么压缩只对**长消息**触发——GlassCortex 的 \`compress_message()\` 有一个隐式阈值：消息太短不值得压。
+> **权衡**：压缩调用本身也花 Token（system prompt + 原文 + 输出）。如果原文只有 100 Token，压缩调用的开销可能比省下来的还多。这就是为什么压缩只对**长消息**触发——GlassCortex 的 config 定义了 \`compress_threshold = 500\`（Token 数阈值，超过才触发压缩）：消息太短不值得压。
 
 ### 第三层：溢出策略（有损，但可控）
 
@@ -267,7 +267,7 @@ GlassCortex 的 ModelRouter（Phase 55）已实现基础模型路由——\`deci
 %% title: 图：Token 节省五层金字塔
 graph TD
     SUB["💰 需要省 Token"]
-    SUB --> L1["🔵 第一层：缓存复用<br/>EmbeddingCache + FactExtractor<br/>零增量成本 · 无损"]
+    SUB --> L1["🔵 第一层：缓存复用<br/>EmbeddingCache + FactCache<br/>零增量成本 · 无损"]
     L1 --> Q1{"缓存命中了吗？"}
     Q1 -->|"是"| DONE["✅ 省了"]
     Q1 -->|"否"| L2["🟢 第二层：消息压缩<br/>compress_message()<br/>LLM 摘要替代原文 · 低损"]
@@ -299,7 +299,7 @@ GlassCortex 的缓存不是「一个缓存」，是两层独立缓存：
 **嵌入缓存 (\`EmbeddingCache\`)**
 
 \`\`\`python
-# src/cache.py
+# src/cache/_core.py
 class EmbeddingCache:
     _store: OrderedDict[str, np.ndarray]  # 精确文本匹配缓存
     _ledger: TokenLedger | None            # 注入的账本实例
@@ -308,7 +308,7 @@ class EmbeddingCache:
         """查询缓存。用文本原文做精确键匹配 →
         命中返回缓存向量，未命中返回 None 触发 API 调用。"""
         if text in self._store:
-            tokens_saved = self._estimate_tokens(text)
+            tokens_saved = estimate_tokens(text)
             if self._ledger is not None:
                 self._ledger.record_cache_hit("embedding", tokens_saved)
             return self._store[text]
@@ -332,7 +332,7 @@ FactExtractor 内部维护一个简单的 dict 缓存：\`{message_hash: extract
 1. **什么时候触发**：当前由调用方（ChatEngine）判断。只在上下文窗口压力大时（估计使用率 > 80%）才压缩。
 2. **压缩 Prompt 设计**：一句话摘要 prompt——「将以下内容压缩为一句话，保留关键信息」。不要求 LLM 做复杂推理——压缩本身应该是轻量操作。
 3. **压缩失败的降级**：如果 LLM 调用失败（网络超时 / API 报错），不崩——取原文前 200 字符 + "..." 作为降级摘要。
-4. **节省量记账**：\`original_tokens - compressed_tokens\`，用 \`_estimate_tokens()\` 估算（不是 API 精确值——因为原文可能没调过 API）。压缩 LLM 调用本身的消耗在 \`record("compression", ...)\` 中单独记一笔。
+4. **节省量记账**：\`original_tokens - compressed_tokens\`，用 \`estimate_tokens()\` 估算（不是 API 精确值——因为原文可能没调过 API）。压缩 LLM 调用本身的消耗在 \`record("compression", ...)\` 中单独记一笔。
 
 > **未解决问题**：当前压缩是「全有或全无」——要么整条消息压缩，要么不压。更精细的做法是「分段压缩」——消息的前 200 Token 保留原文（因为开头通常包含关键上下文），剩余部分压缩。这需要额外的分段逻辑和多次 LLM 调用，性价比待评估。
 
@@ -378,7 +378,7 @@ total:              16 次操作, 消耗 20,630 Token (含节省 1,190)
 
 1. **压缩质量的自动评估**：\`compress_message()\` 生成的摘要「好不好」——目前靠人看。能不能用 LLM-as-judge 自动打分——「原文表达了 A/B/C 三点，摘要中保留了几点」？但这又引入了额外的 Token 消耗（打分本身要调 LLM），性价比待评估。
 
-2. **缓存失效的条件**：嵌入缓存用相似度（similarity）0.95 做命中判据。但如果用户的上下文变了——「Python」在讨论编程语言时和下一条讨论「Python（蛇）」时——同样的文本「Python」在不同上下文中含义不同，缓存的向量可能不准确。目前的纯文本匹配没法感知上下文。
+2. **缓存失效的条件**：嵌入缓存用**精确文本匹配**（无相似度阈值）做命中判据。但如果用户的上下文变了——「Python」在讨论编程语言时和下一条讨论「Python（蛇）」时——同样的文本「Python」在不同上下文中含义不同，缓存的向量可能不准确。目前的精确文本匹配没法感知上下文。
 
 3. **节省的「后悔」**：压缩或截断后，发现下一轮用户问的问题恰好需要被压缩掉的那条信息——此时压缩从「聪明的节省」变成了「愚蠢的丢失」。能否在压缩时保留一个「压缩索引」——只丢弃原文但保留关键词向量，方便后续检测「用户问的问题是否与被丢弃的内容相关」？
 
@@ -444,7 +444,7 @@ recalled_tokens = max(0, total - base - user)
 固定开销（system + user）占住位置后，剩下的空间在「对话历史」和「记忆召回」之间分。分的原则是**优先级 + 溢出策略**：
 
 1. **优先级**：召回记忆 > 老对话历史。如果用户问的问题需要某条历史记忆，那条召回必须留住；前两轮无关的对话可以先丢。
-2. **溢出触发**：当 \`usage_pct > 100%\`（\`overflow_occurred = True\`），溢出引擎介入——按策略丢老历史或压长消息。
+2. **溢出触发**：当上下文组装后发生溢出（\`context_meta["overflow_applied"] = True\` → \`overflow_occurred = True\`），溢出引擎介入——按策略丢老历史或压长消息。
 3. **压缩前后留痕**：\`recalled_tokens_before\` 字段记下溢出处理前的召回 Token 数。这样 UI 能展示「召回区本来有 2800 Token，溢出处理后压到 1596」——你看到的不只是结果，还有「省了多少」。
 
 ### 为什么不给每区定死预算
@@ -534,7 +534,7 @@ class ContextPartitions:
 
 预算不是静态比例，是两个机制驱动的：
 
-1. **溢出阈值 → 策略选择**：\`overflow_occurred = (usage_pct > 100)\`。一旦溢出，\`overflow_sim.py\` 的三种策略（截断/相关度/压缩摘要）决定弹性区怎么腾空间。策略选择 = 弹性区的预算再分配方式。
+1. **溢出阈值 → 策略选择**：\`overflow_occurred\` 由 \`context_meta["overflow_applied"]\` 驱动（组装阶段是否触发溢出）。一旦溢出，\`overflow_sim.py\` 的三种策略（截断/相关度/压缩摘要）决定弹性区怎么腾空间。策略选择 = 弹性区的预算再分配方式。
 
 2. **压缩前快照 \`recalled_tokens_before\`**：溢出处理前，记下 recalled 原本要占多少；处理后实际占 \`recalled_tokens\`。差值就是「这次溢出在召回区省了多少」。这让分区预算的变化可追溯——不是黑盒「窗口满了就丢」，而是「压缩前 2800 → 压缩后 1596，省 1204」。
 
@@ -559,7 +559,7 @@ class ContextPartitions:
 
 ### 未解决的问题
 
-1. **分区边界的 tokenizer 依赖**：要精确算「system 占 800 Token」，需要模型原生 tokenizer。DeepSeek 未公开 tokenizer，\`compute_partitions\` 依赖 ChatEngine 用 \`_estimate_tokens()\` 算的 \`base_tokens\`——这是字符启发式估算，误差 10-20%。分区预算的「边界」因此是近似的，对「判断溢出」够用，对「精确到个位的预算卡控」不够。
+1. **分区边界的 tokenizer 依赖**：要精确算「system 占 800 Token」，需要模型原生 tokenizer。DeepSeek 未公开 tokenizer，\`compute_partitions\` 依赖 ChatEngine 用 \`estimate_tokens()\` 算的 \`base_tokens\`——这是字符启发式估算，误差 10-20%。分区预算的「边界」因此是近似的，对「判断溢出」够用，对「精确到个位的预算卡控」不够。
 2. **多轮预算的连续性**：当前每轮独立计算分区。但理想情况是「第 3 轮 system 已占 800，第 4 轮 system 不变就不该重复计」——跨轮的分区预算复用（类似 K-V cache 的前缀复用）能省。但需要追踪「哪些分区跨轮稳定」，应用层目前没这个状态。
 3. **预算与质量的量化关系**：召回区给 1500 Token 还是 2000 Token，回答质量差多少？当前没有这个映射函数。没有它，「动态调配」就缺一个量化的优化目标——调配成什么样算「最优」？这需要离线评估：固定问题集，扫不同召回区预算，测回答质量曲线，找拐点。
 4. **工具定义区的预算**：当前 tools 分区恒为 0——Phase 71 交付了 \`/mcp/tools\` 工具注册表（memory_search / document_search 的 inputSchema），但工具 schema 尚未注入 ChatEngine 的 LLM 请求，tools 分区仍不计数。一旦把 schema 注入请求，工具定义会占据可观 Token（一个 MCP server 的 schema 可能 500-2000 Token）。多工具场景下「工具描述本身」会变成预算大户——需要工具描述的精简策略（只列调用到的工具 schema）。
@@ -604,7 +604,7 @@ AI 模型的选择逻辑完全一样。一个 Token 体系中的常见模型分�
 
 - **基于规则**：消息长度 < 50 Token → 简单；包含「为什么/如何/分析/推理」→ 复杂
 - **基于小型分类模型**：用 BERT 级模型将任务分到 3-5 个档位，推理成本几乎为零
-- **基于现有信号复用**：GlassCortex 的 Planner 输出了五类意图（\`chat/recall/plan/extract/copy\`），这天然是复杂度信号——\`plan\` 最重，\`extract\` 最轻
+- **基于现有信号复用**：GlassCortex 的 Planner 输出了五类意图（\`提问/指令/探索/闲聊/澄清\`），这天然是复杂度信号——\`闲聊\`/\`澄清\` 归为简单（simple），\`提问\`/\`指令\`/\`探索\` 归为复杂（complex）
 
 #### ② 路由策略（Routing Policy）
 
@@ -651,11 +651,12 @@ deepseek-v4-flash 的 CPU 只有 v4-pro 的 **28%**——对于这个事实抽�
 
 当前项目中模型路由的情况：
 
-- \`src/config.py\` 定义了 \`available_models = ("deepseek-v4-flash", "deepseek-v4-pro")\`，但**没有路由逻辑**——所有请求统一走 deepseek-v4-flash
+- \`src/config.py\` 定义了 \`available_models = ("deepseek-v4-flash", "deepseek-v4-pro")\`，且 **ModelRouter（Phase 55）已交付路由逻辑**——\`decide()\` 按意图选模型，\`execute_with_fallback()\` 在主模型失败（超时/4xx/5xx，除 401）时回退到备用模型，\`routing_enabled\` feature flag 门控（默认关闭）
+- 路由配置就绪：\`simple_model\`（deepseek-v4-flash）/ \`complex_model\`（deepseek-v4-pro）/ \`simple_intents = ("闲聊", "澄清")\`
 - 定价（pricing）配置就绪：\`llm_input_price_per_1m\` / \`llm_output_price_per_1m\`
-- \`TokenLedger.record()\` 缺少 \`model_name\` 参数——即使将来有了路由，也无法在账本中回溯「这笔 Token 是哪个模型花的」
+- \`TokenLedger.record()\` 缺少 \`model_name\` 参数——路由决策通过 \`RoutingInfo\` 记录在 ChatResponse 的 \`routing\` 字段，但账本本身无法回溯「这笔 Token 是哪个模型花的」
 
-一个可行的入口点：Planner 的意图输出（chat / plan / extract / recall / copy）天然可作为复杂度信号——\`plan\` 类任务走 deepseek-v4-pro，\`extract\` 和 \`copy\` 走 deepseek-v4-flash。实现只需要一个配置映射层 + API dispatcher + TokenLedger model_name 扩展——不算大规模架构变更。
+路由信号即 Planner 的意图分类结果（\`提问/指令/探索/闲聊/澄清\`）：\`闲聊\`/\`澄清\` 走 \`simple_model\`，\`提问\`/\`指令\`/\`探索\` 走 \`complex_model\`。
 
 \`\`\`mermaid
 %% title: 图：GlassCortex 模型路由示意（设计方案）
@@ -752,7 +753,7 @@ ledger.record(
 )
 \`\`\`
 
-\`call_point\` 是归因的最小单位——当前记账体系覆盖 6 种来源：4 个 LLM 调用点（\`planner\` 意图分类、\`chat\` 主对话、\`fact_extraction\` 事实抽取、\`compression\` 消息压缩）+ 2 个节省类型（\`compression_savings\` 压缩节省、\`cache_hit\` 缓存命中节省，以来源组件名为 call_point 记入）。
+\`call_point\` 是归因的最小单位——当前记账体系的主调用点：4 个 LLM 消耗调用点（\`planner\` 意图分类、\`chat\` 主对话、\`fact_extraction\` 事实抽取、\`compression\` 消息压缩，另有 planner L2/L3 子步骤 \`plan_generator\`/\`reflection_engine\`/\`replan_detector\` 等）+ 节省类型（\`compression_savings\` 压缩节省、缓存命中以来源组件名 \`embedding\`/\`fact_extraction\`/\`response\` 记入）。
 
 \`summary()\` 方法按调用点分组统计，输出类似银行分类账单的结构。在 Phase 38 中，这套数据通过 \`api/routers/chat.py\` 的 \`token_breakdown\` 字段透传到前端，\`TokenCostBadge\` 组件在每条助理消息旁展示本轮的 Token 花费和成本。
 
@@ -840,9 +841,9 @@ class TokenLedger:
         因为压缩节省总是来自 compression 调用点。"""
         ...
 
+    @property
     def record_count(self) -> int:
-        """返回已记录的 TokenUsage 条数（不含节省记录）。
-        Phase 38 新增——为 per-turn 差分提供基础。"""
+        """当前记录的 token usage 条数，用于快照/差分定位每轮新增记录。"""
         ...
 
     def get_range(self, start: int, end: int) -> list[TokenUsage]:
@@ -952,7 +953,7 @@ ChatEngine / PlannerEngine / FactExtractor 各自注入同一个 TokenLedger 实
 这是最容易踩坑的地方。缓存命中「省 Token」，但 GlassCortex 的 \`TokenLedger\` **没有专门的「节省」字段**——节省是被「塞进」\`call_point\` 维度里记账的。
 
 \`\`\`python
-# src/cache.py — EmbeddingCache 命中时
+# src/cache/_core.py — EmbeddingCache 命中时
 if self._ledger is not None:
     self._ledger.record_cache_hit("embedding", tokens_saved)
 
@@ -969,14 +970,14 @@ def record_cache_hit(self, call_point: str, tokens_saved: int) -> None:
 
 ### 命中率怎么算
 
-命中率公式简单：\`命中次数 / (命中次数 + 未命中次数)\`。但 GlassCortex 当前**没显式记未命中次数**——\`record()\` 只在命中时记（\`record_cache_hit\`），未命中时调真正的 API（记的是消耗，不带「这是未命中」的标记）。
+命中率公式简单：\`命中次数 / (命中次数 + 未命中次数)\`。\`EmbeddingCache\` 本身维护 \`_hits\`/\`_misses\` 计数（命中率在缓存层可算），但 \`TokenLedger\` 只在命中时记（\`record_cache_hit\`）——未命中时走真正的嵌入推理，账本不记「这是未命中」。所以命中率不能从账本 \`summary()\` 直接导出。
 
-所以命中率当前算不准。要精确算，需要：
+所以命中率在**缓存层能算**（\`EmbeddingCache.hits\` / \`EmbeddingCache.misses\` 属性直接给出），但在**账本层算不出**——\`TokenLedger.summary()\` 只记命中的节省、不记未命中。要打通到前端，需要：
 
-1. 每次查询 \`EmbeddingCache.get()\` 都记一笔（命中 or 未命中都记），区分两类——这是命中率的基础数据。
-2. 或者，从 \`count\` 字段反推：\`summary()["embedding"]["count"]\` 是 embedding 这个 call_point 的总记录数；如果其中一部分是 \`record_cache_hit\` 写入的（prompt_tokens 是节省量、completion_tokens=0），可以用「completion_tokens=0 且 prompt_tokens>0」启发式分离。但这不严谨——真正调 API 的也可能 completion_tokens=0（嵌入通常无 completion）。
+1. 让 \`TokenLedger\` 也记录未命中（如 \`record_cache_miss(call_point)\`），或在账本维护 \`{call_point: {hits, misses}}\` 计数——命中率的基础数据。
+2. 或者，从 \`count\` 字段反推：\`summary()["embedding"]["count"]\` 是 embedding 这个 call_point 的总记录数；如果其中一部分是 \`record_cache_hit\` 写入的（prompt_tokens 是节省量、completion_tokens=0），可以用「completion_tokens=0 且 prompt_tokens>0」启发式分离。但这不严谨——真正嵌入推理的记录也可能 completion_tokens=0。
 
-> **现状**：节省量能看（\`record_cache_hit\` 记了），命中率不能直接看（未命中没单独记）。这是一个待补的观测缺口。
+> **现状**：节省量能看（\`record_cache_hit\` 记了），命中率在缓存层有 \`hits\`/\`misses\` 计数、但账本层未单独立账。打通「命中率 × 节省幅度」合成指标到前端是待补的观测缺口。
 
 ### 节省量怎么展示更诚实
 
@@ -998,7 +999,7 @@ Embedding 调用
 - **命中率低、节省幅度大** → 缓存策略对（大价值查询命中），但覆盖太窄 → 该扩缓存阈值，让更多查询命中。
 - **命中率高、节省幅度小** → 缓存太宽松（几乎啥都命中），但每次省得少 → 该收紧阈值，把缓存容量留给真正贵的查询。
 
-如果只看一个混合数「省了 1200 Token」，你不知道是「少数大查询省的」（该扩覆盖）还是「多数小查询省的」（该收紧）——两个优化方向完全相反。\`EmbeddingCache\` 的命中阈值 \`0.95\` 就是这个权衡的旋钮：调高 → 命中更准但更少；调低 → 命中更多但可能用不准的向量。
+如果只看一个混合数「省了 1200 Token」，你不知道是「少数大查询省的」（该扩覆盖）还是「多数小查询省的」（该收紧）——两个优化方向完全相反。语义响应缓存 \`SemanticResponseCache\` 的相似度阈值 \`0.95\`（\`response_cache_min_similarity\`）就是这个权衡的旋钮：调高 → 命中更准但更少；调低 → 命中更多但可能用不准的缓存响应。
 
 \`\`\`mermaid
 %% title: 图：命中率 × 节省幅度 = 期望节省
@@ -1043,7 +1044,7 @@ def record_cache_hit(self, call_point: str, tokens_saved: int) -> None:
     # 实际是 record(call_point, prompt_tokens=tokens_saved, completion_tokens=0)
 \`\`\`
 
-源组件是 \`"embedding"\`（\`src/cache.py:41\`）和 \`"fact_extraction"\`（\`src/memory/fact.py:90\`）。注意：**没有 \`"cache_hit"\` 这个 call_point**——节省记录挂到来源组件名下，而不是单独的「节省桶」。
+源组件是 \`"embedding"\`（\`src/cache/_core.py:41\`）、\`"fact_extraction"\`（\`src/memory/fact.py:92\`）和 \`"response"\`（\`src/cache/semantic_cache.py:107\`，语义响应缓存）。注意：**没有 \`"cache_hit"\` 这个 call_point**——节省记录挂到来源组件名下，而不是单独的「节省桶」。
 
 **约束 2：\`summary()\` 不分消耗/节省。**
 
@@ -1063,18 +1064,20 @@ summary() 返回结构（按 call_point 分组）:
 ### 命中率算不准的根因与修法
 
 \`\`\`python
-# 当前只能命中时记账
+# EmbeddingCache 的实际实现（src/cache/_core.py）——精确文本匹配 + 命中/未命中计数
 class EmbeddingCache:
-    def get(self, text, threshold=0.95):
-        cached = self._search_faiss(text, threshold)
-        if cached is not None:
+    def get(self, text: str):
+        vec = self._store.get(text)            # OrderedDict 精确键匹配
+        if vec is not None:
+            self._hits += 1                     # ← 命中计数（缓存层自己记）
             if self._ledger:
-                self._ledger.record_cache_hit("embedding", tokens_saved)
-            return cached
-        return None  # ← 未命中：没有记账！命中率分母丢失
+                self._ledger.record_cache_hit("embedding", estimate_tokens(text))
+            return vec
+        self._misses += 1                        # ← 未命中计数（缓存层自己记）
+        return None
 \`\`\`
 
-修法（待实现）：加 \`record_cache_miss(call_point)\` 或在 \`TokenLedger\` 维护 \`{call_point: {hits: int, misses: int}}\` 计数器。\`record_count\` / \`get_range\`（Phase 38 新增方法）提供了快照/差分能力，可以支撑「本轮命中率」的计算——先快照计数，调 cache，再 diff。但当前 chat.py 的 \`token_breakdown\` **不消费 ledger 的 record_count/get_range**（它从 api_trace / planner_trace / context_meta 直接拼），所以 per-turn 命中率当前完全没通路到前端。
+关键事实：\`EmbeddingCache\` 本身维护 \`_hits\`/\`_misses\` 计数器（暴露为 \`hits\`/\`misses\` 属性），所以**命中率在缓存层可直接算**。但 \`TokenLedger\` 只在命中时记节省（\`record_cache_hit\`），未命中不记——因此**账本 \`summary()\` 无法直接导出命中率**（缺未命中计数维度）。修法（待实现）：在 \`TokenLedger\` 维护 \`{call_point: {hits, misses}}\` 计数器，或让缓存命中/未命中都走 ledger。\`record_count\` / \`get_range\` 提供了快照/差分能力，可以支撑「本轮命中率」的计算——先快照计数，调 cache，再 diff。但当前 chat.py 的 \`token_breakdown\` **不消费 ledger 的 record_count/get_range**（它从 api_trace / planner_trace / context_meta 直接拼），所以 per-turn 命中率当前完全没通路到前端。
 
 ### 期望节省的工程公式
 
@@ -1110,13 +1113,13 @@ class EmbeddingCache:
 
 ### 学术前沿
 
-- **语义缓存（Semantic Caching）**：不止精确文本匹配，而是「语义相似就返回缓存」。GPTCache 是代表项目——用嵌入相似度做缓存键，阈值控制命中率 vs 准确率。这和 GlassCortex 的 \`EmbeddingCache\`（threshold=0.95）是同一思路。研究焦点在「相似度阈值如何随查询类型自适应」——简单查询用高阈值（宁缺毋滥），复杂查询用低阈值（容忍不精确换命中率）。这把「命中率 × 节省幅度」的权衡从静态阈值变成函数。
+- **语义缓存（Semantic Caching）**：不止精确文本匹配，而是「语义相似就返回缓存」。GPTCache 是代表项目——用嵌入相似度做缓存键，阈值控制命中率 vs 准确率。这和 GlassCortex 的 \`SemanticResponseCache\`（\`min_similarity\`=0.95）是同一思路。研究焦点在「相似度阈值如何随查询类型自适应」——简单查询用高阈值（宁缺毋滥），复杂查询用低阈值（容忍不精确换命中率）。这把「命中率 × 节省幅度」的权衡从静态阈值变成函数。
 - **缓存对回答质量的影响**：用不准的缓存向量（相似度 0.95 但其实是不同语境的「Python」）会污染召回。研究显示，缓存相似度阈值从 0.95 降到 0.85，命中率可能翻倍但下游任务准确率下降 5-15%。「省 Token」和「保质量」在这里直接对冲——省下的嵌入 Token 可能换来一次质量更差的召回，用户多问一轮反而花更多。**真正的优化目标不是最大化节省，而是最大化「节省 − 质量损失引发的额外成本」**。
 
 ### 未解决的问题
 
 1. **未命中计数缺口**：如前述，\`record_cache_hit\` 只记命中，未命中不记。命中率分母缺失。要补的是 \`record_miss\` 或 \`count\` 维度的命中/未命中区分——这是 q4.6 落地的前置。
-2. **节省幅度的归因**：缓存命中省下的 Token，是「省了嵌入调用的 input Token」。但「省一次嵌入」对不同长度文本幅度不同——短文本省 50 Token，长文档省 2000。当前 \`tokens_saved\` 是命中时按文本长度估算的，准确性取决于估算函数（\`_estimate_tokens\`，误差 10-20%）。节省量本身是个估算值，不是 API 精确值——这点常被忽略。
+2. **节省幅度的归因**：缓存命中省下的 Token，是「省了嵌入调用的 input Token」。但「省一次嵌入」对不同长度文本幅度不同——短文本省 50 Token，长文档省 2000。当前 \`tokens_saved\` 是命中时按文本长度估算的，准确性取决于估算函数（\`estimate_tokens\`，误差 10-20%）。节省量本身是个估算值，不是 API 精确值——这点常被忽略。
 3. **缓存失效的成本**：缓存存的是旧向量。如果嵌入模型升级了，旧缓存全部失效——重算成本是「一次性大消耗」。缓存命中率面板看着漂亮，但换模型那天瞬间清零。缓存系统需要\"版本戳\"——模型变了自动失效旧缓存，并在指标上区分「有效命中」和「过期命中」。
 4. **期望节省的动态阈值**：理想的缓存阈值不是固定 0.95，而应随「节省幅度 × 命中概率」动态调整。如果一段时间内查询都在聊新话题（命中率天然低），调低阈值多省点；如果在反复聊同一主题（命中率高），调高阈值保质量。这是个在线学习问题——当前的静态阈值是最简实现，远期可探索。
 
@@ -1147,11 +1150,11 @@ class EmbeddingCache:
 
 ### GlassCortex 的真实选择：不区分模型
 
-看 \`src/context/overflow_sim.py:53\` 的 \`_estimate_tokens()\`：
+看 \`src/context/overflow_sim.py:53\` 的 \`estimate_tokens()\`：
 
 \`\`\`python
-def _estimate_tokens(text: str) -> int:
-    """字符级启发式 Token 估算，与 ChatEngine._estimate_tokens 同算法。"""
+def estimate_tokens(text: str) -> int:
+    """字符级启发式 token 估算（公开 API）。"""
     if not text:
         return 1
     cjk = sum(1 for c in text if "一" <= c <= "鿿")
@@ -1164,7 +1167,7 @@ def _estimate_tokens(text: str) -> int:
 
 - DeepSeek 没有公开 tokenizer。用 OpenAI 的 tiktoken 去"预计算"DeepSeek 的 Token，本身就是一个带偏差的近似——cl100k_base 是 GPT-4 的词表，和 DeepSeek 的词表不同。
 - 与其引入一个重依赖（tiktoken）去做一个"精确但错了"的估算，不如用一个明确标注"误差 10-20%"的启发式。至少启发式的误差是可预期的——加 15% 安全余量就能兜住。
-- ChatEngine 也通过 \`from src.context.overflow_sim import _estimate_tokens\` 直接复用这个函数——单一真相源，全项目一个估算口径。
+- ChatEngine 也通过 \`from src.context.overflow_sim import estimate_tokens\` 直接复用这个函数——单一真相源，全项目一个估算口径。
 
 ### 调用前 vs 调用后：差异在哪消失
 
@@ -1173,7 +1176,7 @@ def _estimate_tokens(text: str) -> int:
 | 时机 | 怎么数 | 模型差异问题 |
 |------|--------|-------------|
 | **调用后** | 读 \`response.usage.prompt_tokens\` | ✅ 消失——模型自己用原生 tokenizer 数好了，100% 准 |
-| **调用前** | \`_estimate_tokens()\` 启发式 | ⚠️ 存在——但不区分模型，所有模型同一估算值，加余量兜底 |
+| **调用前** | \`estimate_tokens()\` 启发式 | ⚠️ 存在——但不区分模型，所有模型同一估算值，加余量兜底 |
 | **跨模型比较** | 不换算 Token，换算"占窗口比例" | ✅ 规避——4096 窗口下"占了 80%"在哪个模型都成立 |
 
 关键洞察：**调用后根本不存在"模型差异"问题**——因为 API 返回的就是该模型原生 tokenizer 的精确计数。差异问题只在"调用前预算"和"跨模型比较"两个场景出现，而这两个场景用启发式 + 占比口径就能绕过去。
@@ -1182,7 +1185,7 @@ def _estimate_tokens(text: str) -> int:
 
 工程上最容易踩的坑不是"数不准"，而是**拿错模型的 Token 数去卡另一个模型的预算**。比如你用 tiktoken（GPT-4 口径）数出来一段 system prompt 是 1200 Token，然后拿这个数字去卡 DeepSeek 的 4096 窗口预算——但 DeepSeek 的原生 tokenizer 数出来可能是 1400。你以为还有 2896 给召回，实际只剩 2696。
 
-GlassCortex 的做法回避了这个坑：调用前用 \`_estimate_tokens()\` 统一口径估算（不假装精确），调用后用 \`response.usage\` 精确结算（\`TokenLedger.record()\` 记账）。两者偏差 15% 以内，对"判断会不会溢出"够用——因为溢出判断用的是 80% 预警线，不是 100% 精确卡线[^precision]。
+GlassCortex 的做法回避了这个坑：调用前用 \`estimate_tokens()\` 统一口径估算（不假装精确），调用后用 \`response.usage\` 精确结算（\`TokenLedger.record()\` 记账）。两者偏差 15% 以内，对"判断会不会溢出"够用——因为溢出判断用的是 80% 预警线，不是 100% 精确卡线[^precision]。
 
 [^precision]: 见 [q4.1](#q4.1) 的脚注：估算误差 15% 时，安全余量是必要的。GlassCortex 用 80% 预警线而非 100%，正是为了吸收这层模型差异不确定性。
 
@@ -1199,7 +1202,7 @@ graph TD
 
     NONFUNG --> Q{"什么时候需要处理差异？"}
     Q -->|"调用后"| AFTER["📊 response.usage<br/>模型自己数 · 100% 准<br/>差异消失"]
-    Q -->|"调用前预算"| BEFORE["🧮 _estimate_tokens()<br/>不区分模型 · 误差 10-20%<br/>+15% 安全余量兜底"]
+    Q -->|"调用前预算"| BEFORE["🧮 estimate_tokens()<br/>不区分模型 · 误差 10-20%<br/>+15% 安全余量兜底"]
     Q -->|"跨模型比较"| RATIO["📐 换算占窗口比例<br/>「80% 占用」通用<br/>不换算 Token 绝对值"]
 
     style TEXT fill:#4f46e5,stroke:#4338ca,color:#fff
@@ -1216,7 +1219,7 @@ graph TD
 > 置信度：0.90`,
     l2: `### 为什么是 4 字符/Token 和 3 字符/Token
 
-\`_estimate_tokens()\` 的 4/3 不是拍脑袋。背后有两条编码学的事实：
+\`estimate_tokens()\` 的 4/3 不是拍脑袋。背后有两条编码学的事实：
 
 **中文 4 字符/Token**：中文 UTF-8 编码每个字 3 字节。但 LLM 的 tokenizer 不是按字节切的——它用 BPE，倾向于把**高频常见字**单独编码成一个 Token（因为训练语料里这些字出现太多，BPE 合并它们收益最大）。结果是常见中文字 ≈ 1 字/Token，生僻字被拆成多字节子词 ≈ 2-3 字/Token。平均下来约 4 字符/Token 是个稳健的中心估计。
 
@@ -1226,12 +1229,12 @@ graph TD
 
 ### 单一真相源：所有调用点复用一个函数
 
-grep 全项目，\`_estimate_tokens\` 在多个位置被调用，全部 import 自同一个 \`src/context/overflow_sim.py\`：
+grep 全项目，\`estimate_tokens\` 在多个位置被调用，全部 import 自同一个 \`src/context/overflow_sim.py\`：
 
 \`\`\`
-src/cache.py:11           from src.context.overflow_sim import _estimate_tokens
-src/chat/engine.py:16     _estimate_tokens,  (import)
-src/context/overflow_sim.py:53   def _estimate_tokens(...)  ← 定义点
+src/cache/_core.py:11           from src.context.overflow_sim import estimate_tokens
+src/chat/engine.py:20     estimate_tokens,  (import)
+src/context/overflow_sim.py:53   def estimate_tokens(...)  ← 定义点
 \`\`\`
 
 ChatEngine 用它估 user_input 和压缩前后 Token，EmbeddingCache 用它估缓存命中的节省量，overflow_sim 自己用它估固定开销和每条记忆。**全项目一个估算口径**——这意味着所有 Token 数在同一基准下可比。如果哪天要换成"按模型分别估算"，只需要改一个函数（加 model 参数），所有调用点同步升级。
@@ -1268,13 +1271,13 @@ tiktoken 是 OpenAI 开源的 GPT 系列 tokenizer 库，精度 ~99%。引入它
 ### 学术与工程前沿
 
 - **多模态 Token 的不可换算**：一张 1024×1024 图片在 GPT-4V 里约 765 Token，在 Gemini 里按"切片"算（每 256×256 一片）。图片 Token 和文本 Token 的"换算"完全由模型决定，没有公式——你只能调 API 看 usage。这让"跨模态预算管理"几乎不可能精确。
-- **Tokenizer 蒸馏**：有研究尝试用一个"通用 tokenizer"近似多个模型的 tokenizer——输入文本，输出"在大多数模型下的平均 Token 数"。这种近似对"会不会溢出"够用，但对"精确卡预算"不够。本质是把 GlassCortex 的 \`_estimate_tokens\` 思路做到更精细。
+- **Tokenizer 蒸馏**：有研究尝试用一个"通用 tokenizer"近似多个模型的 tokenizer——输入文本，输出"在大多数模型下的平均 Token 数"。这种近似对"会不会溢出"够用，但对"精确卡预算"不够。本质是把 GlassCortex 的 \`estimate_tokens\` 思路做到更精细。
 - **统一 Token 标准的不可能**：业界曾讨论过"定义一个标准 Token 单位"，但失败了——因为 Token 本质是"某个模型 BPE 词表的一个条目"，脱离模型谈 Token 没有意义。这就像"定义一个标准货币"而不挂钩任何国家经济——不可能。工程上的共识是：**Token 只在模型上下文中有意义，跨模型用占比口径**。
 
 ### 未解决的问题
 
 1. **DeepSeek tokenizer 的反推**：能不能通过大量 API 调用采样（发已知文本，看返回的 usage），反推 DeepSeek 的 BPE 词表？理论上是可能的——这正是 OpenAI tokenizer 早期被社区"挖出来"的方式。但需要大量调用成本，且厂商随时可能改词表（版本漂移）。性价比存疑。
-2. **估算误差的动态校准**：\`_estimate_tokens\` 的 4/3 是静态常数。能不能根据"本会话已调用的 response.usage vs 估算值"动态校准系数？比如发现 DeepSeek 实际中文是 3.5 字符/Token，就把 4 调成 3.5。这是在线学习问题——当前没实现。
+2. **估算误差的动态校准**：\`estimate_tokens\` 的 4/3 是静态常数。能不能根据"本会话已调用的 response.usage vs 估算值"动态校准系数？比如发现 DeepSeek 实际中文是 3.5 字符/Token，就把 4 调成 3.5。这是在线学习问题——当前没实现。
 3. **代码/JSON 的专门估算**：4/3 对自然语言准，对代码偏差大。能不能对代码文本用一套不同的系数（比如 2.5 字符/Token，因为代码符号多、BPE 切分更碎）？需要分文本类型估算，增加复杂度。
 4. **多模型并存时的预算一致性**：当 GlassCortex 接入多个模型（模型路由），同一个会话里前半段用小模型、后半段用大模型，Token 账本怎么记？按"原模型 Token"记则不可加，按"启发式估算"记则丢失精确性。这是多模型架构下 Token 归因的新难题（见 [q4.5](#q4.5) 分区归因的远期方向）。
 
@@ -1303,7 +1306,7 @@ Token 浪费检测就是这件事。[q4.5](#q4.5) 的归因告诉你"花了多�
 
 ### GlassCortex 已经有的"浪费"字段——和它量的不是一回事
 
-这是最容易混淆的点。\`src/context/overflow_sim.py:81\` 里**确实有一个 \`wasted_tokens\` 字段**：
+这是最容易混淆的点。\`src/context/overflow_sim.py\` 的 \`OverflowSimResult\` 里**确实有一个 \`wasted_tokens\` 字段**（\`src/context/overflow_sim.py:86\` 声明）：
 
 \`\`\`python
 # src/context/overflow_sim.py — OverflowSimResult.__post_init__
@@ -1329,7 +1332,7 @@ self.wasted_tokens = (self.memories_token_before - self.memories_token_after) + 
 | **L2 运行时信号** | 召回条目关键词是否出现在 completion、用户是否追问 | 无效召回（代理信号） | 零或极少 Token |
 | **L3 事后评估** | 删掉某段上下文重跑（ablation）或 LLM-as-judge 打分 | 精确的"贡献度" | 高（要重跑/调 LLM） |
 
-**L1 重复上下文检测**在 GlassCortex 里其实有现成基础设施——\`EmbeddingCache\`（[q4.6](#q4.6)）的 FAISS 索引和余弦相似度就能做"跨分区文本去重"。但 \`compute_partitions()\`（\`src/context/partition.py\`）当前只算各分区的 Token 数，**不跨分区比对内容重复**。这是一个明确的扩展点。
+**L1 重复上下文检测**在 GlassCortex 里其实有现成基础设施——\`SemanticResponseCache\` 的嵌入 + 余弦相似度（阈值 0.95）就能做"跨分区文本去重"。但 \`compute_partitions()\`（\`src/context/partition.py\`）当前只算各分区的 Token 数，**不跨分区比对内容重复**。这是一个明确的扩展点。
 
 **L2 无效召回检测**最难。最直接的信号是"召回条目的内容有没有出现在模型的回答里"——但这是代理信号，不严谨：模型可能隐式用了某条记忆（影响了措辞）却没有逐字引用。真正精确的检测需要**注意力权重**（看模型生成时关注了 input 的哪些 Token），但闭源 API 不暴露注意力。退而求其次是 LLM-as-judge——再调一次 LLM 问"这条召回对回答贡献多大"，但这本身又花 Token（检测成本 vs 节省的悖论）。
 
@@ -1356,7 +1359,7 @@ graph TD
     S1 --> SOK["✅ 公式可算 · 已落地"]
     S2 --> SOK
 
-    SEMAN --> M1["重复上下文<br/>跨分区去重<br/>EmbeddingCache 可复用"]
+    SEMAN --> M1["重复上下文<br/>跨分区去重<br/>SemanticResponseCache 可复用"]
     SEMAN --> M2["无效召回<br/>注意力/LLM-as-judge<br/>代理信号兜底"]
     SEMAN --> M3["固定开销虚高<br/>base/window 比例<br/>最简单"]
     M1 --> GAP["⚠ 缺 partition_breakdown"]
@@ -1376,7 +1379,7 @@ graph TD
     l2: `### wasted_tokens 公式的精确剖析
 
 \`\`\`python
-# src/context/overflow_sim.py:95-97
+# src/context/overflow_sim.py:100-102
 self.wasted_tokens = (self.memories_token_before - self.memories_token_after) + max(
     0, self.window_size - self.total_estimated_tokens
 )
@@ -1390,7 +1393,7 @@ self.wasted_tokens = (self.memories_token_before - self.memories_token_after) + 
 
 **重复上下文（跨分区去重）**
 
-system prompt 里的"你是 AI 助手"、召回区里的某条记忆、history 里用户刚说的话——三处可能包含相同信息。检测：对每个分区的文本做嵌入，跨分区算余弦相似度，>0.9 的标记为重复。GlassCortex 的 \`EmbeddingCache\`（\`src/cache.py\`，threshold 0.95）已有 FAISS + 嵌入基础设施，复用它做跨分区比对是低成本扩展。但 \`compute_partitions()\` 当前不接收"其他分区文本"作为输入——要加重复检测，需在分区计算时跨 zone 比对 \`items\` 字段。
+system prompt 里的"你是 AI 助手"、召回区里的某条记忆、history 里用户刚说的话——三处可能包含相同信息。检测：对每个分区的文本做嵌入，跨分区算余弦相似度，>0.9 的标记为重复。GlassCortex 的 \`SemanticResponseCache\`（\`src/cache/semantic_cache.py\`，\`min_similarity\` 0.95）已有嵌入 + 余弦相似度基础设施，复用它做跨分区比对是低成本扩展。但 \`compute_partitions()\` 当前不接收"其他分区文本"作为输入——要加重复检测，需在分区计算时跨 zone 比对 \`items\` 字段。
 
 **无效召回（贡献度追溯）**
 
@@ -1465,10 +1468,10 @@ AI 消息压缩完全一样：
 GlassCortex 的消息压缩由 \`src/chat/engine.py\` 的 \`compress_message()\` 实现。源码在记录 \`compression_savings\` 的同时已经记录了压缩调用本身的消耗：
 
 \`\`\`python
-original_tokens = _estimate_tokens(content)
+original_tokens = estimate_tokens(content)
 response = self.client.chat.completions.create(...)  # ← 此处花了 Token + 延迟
 summary = response.choices[0].message.content
-compressed_tokens = _estimate_tokens(summary)
+compressed_tokens = estimate_tokens(summary)
 
 # 两笔记账：一笔压缩调用消耗 + 一笔节省
 self._ledger.record("compression",                   # 记压缩消耗
@@ -1495,7 +1498,7 @@ $$\\text{latency_cost} = \\text{compression_latency} + \\text{extra_ttfb_impact}
 | 中等聊天 | 400 | 150+50=200 | 60 | 340 | 200 | **+140 tok** | ~2s | ⚠️ TTFB 增加 |
 | 短消息硬压 | 120 | 150+50=200 | 40 | 80 | 200 | **-120 tok** | ~2s | ❌ 净亏 |
 
-短消息压缩的 net_savings 是负数——压缩比自己消耗还多。这就是为什么 \`compress_message()\` 有一个隐式阈值：原文太短不压。但即使长消息 net_savings = +520，如果压缩发生在用户等待回复的实时对话中，~2s 的额外延迟直接增加了首 Token 到达时间（TTFB）。
+短消息压缩的 net_savings 是负数——压缩比自己消耗还多。这就是为什么 config 定义了 \`compress_threshold = 500\`（原文 Token 数超过该阈值才压）：原文太短不压。但即使长消息 net_savings = +520，如果压缩发生在用户等待回复的实时对话中，~2s 的额外延迟直接增加了首 Token 到达时间（TTFB）。
 
 ### 压缩在管线中的位置——为什么延迟影响格外大
 
@@ -1512,7 +1515,7 @@ $$\\text{latency_cost} = \\text{compression_latency} + \\text{extra_ttfb_impact}
 \`\`\`python
 def should_compress(content: str, latency_budget_ms: int = 1000) -> bool:
     """判断压缩是否值得。原文太短或延迟预算不足 → 跳过压缩"""
-    raw_tokens = _estimate_tokens(content)
+    raw_tokens = estimate_tokens(content)
     if raw_tokens < 200:          # 短消息：净收益为负
         return False
     # 粗略估算压缩延迟（与原文 Token 数正相关）
@@ -1552,7 +1555,7 @@ def should_compress(content: str, latency_budget_ms: int = 1000) -> bool:
 
 ### GlassCortex 远期方向
 
-- \`compress_message()\` 的隐式阈值 → 可配置的动态压缩策略（角色/时序/内容三信号）
+- \`compress_threshold\`（静态 Token 阈值）→ 可配置的动态压缩策略（角色/时序/内容三信号）
 - 压缩延迟预算 → 接入 \`session_params\` 用户偏好
 - 压缩索引 → 可恢复压缩（与 SQLite 对话历史联动）
 - 收益可视化 → TokenCostBadge 展示净收益而非毛收益
@@ -1781,7 +1784,7 @@ class CascadeGenerator:
 
 1. **当前无任何早期检测机制**——这是诚实的现状。项目使用 \`max_tokens\` 做硬上限防止无限输出，用意图分类（Planner）降低方向偏离的概率，但生成过程中没有检测。
 2. **可做的第一步——事后后悔成本量化**：在 \`TokenLedger\` 中增加一个 "regret" 字段，记录那些被用户追问"不对，你答错了"后重新生成所浪费的 Token。先量化后悔成本有多大，再决定值得投入多少工程资源去做早期检测。
-3. **可做的第二步——级联生成**：利用现有的 Planner 意图信号（chat/plan/extract/copy），对高 precision 要求的任务（plan/extract）优先使用小模型草稿 + 大模型验证的级联模式。
+3. **可做的第二步——级联生成**：利用现有的 Planner 意图信号（\`提问/指令/探索/闲聊/澄清\`），对高 precision 要求的复杂意图（\`提问\`/\`指令\`/\`探索\`）优先使用小模型草稿 + 大模型验证的级联模式。
 4. **远期——可逆生成**：最理想的方案不是"检测到偏离就掐停"，而是"检测到偏离，回滚到分歧点，从那里继续"。这需要保存生成过程中的关键中间状态（类似 K-V cache 的 checkpoint），目前没有已知的闭源 API 实现。
 
 > 后悔成本的终极解法不是"早期检测"，而是"不后悔"——如果模型从一开始就更准确地理解用户的意图、更精确地遵循输出格式、更一致地保持回答方向。这些是 Prompt 工程、RAG 质量和模型选择的问题，不是 Token 效率的问题。**后悔成本只是症状，病因在生成之前的环节。** 归因到正确的环节再去优化，比在输出管线里兜底更高效。
