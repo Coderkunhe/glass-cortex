@@ -1458,7 +1458,7 @@ def _dedup_and_store(self, triple, existing, source_episode_id):
 
 ### 前沿方向
 
-**LSH（局部敏感哈希）加速**：O(n²) 的 pairwise 相似度计算在候选数多时是瓶颈。LSH 把相似向量哈希到同一个桶——只需和桶内向量比对，不需要全量 pairwise。FAISS 本身支持 IndexLSH（虽然 GlassCortex 当前用的是 IndexFlatIP），切换索引类型即可获得近似去重的速度提升，代价是精度略有损失。
+**LSH（局部敏感哈希）加速**：O(n²) 的 pairwise 相似度计算在候选数多时是瓶颈。LSH 把相似向量哈希到同一个桶——只需和桶内向量比对，不需要全量 pairwise。usearch 支持多种索引类型（当前 GlassCortex 用的是精确的 Cos 度量），切换到近似索引（如 HNSW）即可获得近似去重的速度提升，代价是精度略有损失。
 
 **对比学习去重**：当前用静态 嵌入 模型（all-MiniLM-L6-v2）跑余弦相似度。如果用对比学习（contrastive learning）微调一个专门的去重模型——训练目标是「语义等价的正例对拉近，表面相似但语义不同的负例对推远」——分类精度会远高于通用 嵌入 + 阈值。
 
@@ -1871,7 +1871,7 @@ GlassCortex 的 SQLite 数据库包含 5 张核心表：
 
 **核心思想：用 FAISS（Facebook AI Similarity Search）管理外部的向量索引，SQLite 通过 \`faiss_id\` 外键引用对应的向量。** 记忆的「意义」是通过高维向量空间的距离度量的。
 
-GlassCortex 使用 \`IndexFlatIP\`（内积索引，等价于余弦相似度）配合 384 维的 all-MiniLM-L6-v2 嵌入 模型。每条情节和事实在创建时被编码为向量，写入 FAISS 索引后获得 faiss_id，再将 faiss_id 存入 SQLite 行。
+GlassCortex 使用 usearch 的 \`MetricKind.Cos\`（余弦距离，内部 L2 归一化）配合 384 维的 all-MiniLM-L6-v2 嵌入 模型。每条情节和事实在创建时被编码为向量，写入向量索引后获得 faiss_id，再将 faiss_id 存入 SQLite 行。
 
 检索时，\`RecallEngine.recall()\` 的工作流程：
 1. 用户查询 → 嵌入 编码 → FAISS 语义搜索（top-k 候选）
@@ -1879,8 +1879,8 @@ GlassCortex 使用 \`IndexFlatIP\`（内积索引，等价于余弦相似度）�
 3. 通过 faiss_id 反查 SQLite（\`get_episodes_by_faiss_id()\`、\`get_facts_by_faiss_id()\`）
 4. 评分排序（相似度 × strength × importance）+ MMR 多样性重排
 
-- **优点**：语义搜索——不需要关键词匹配，意思相近的内容也能找到。FAISS 是 C++ 实现，检索速度极快（百万级 10ms 量级）。IndexFlatIP 是精确索引（不损失召回率）。
-- **缺点**：IndexFlatIP 是暴力检索——数据量超过 10 万条后速度明显下降（需要切换到 IVF/IndexLSH 等近似索引）。向量索引和 SQLite 是外部关联——删除一条记忆需要同时从 FAISS 和 SQLite 中移除，缺少统一事务，可能产生孤儿向量。
+- **优点**：语义搜索——不需要关键词匹配，意思相近的内容也能找到。usearch 是 C++ 实现，检索速度极快。Cos 度量是精确索引（不损失召回率）。
+- **缺点**：精确的 Cos 度量是暴力检索——数据量超过 10 万条后速度明显下降（需要切换到 usearch 的近似索引，如 HNSW）。向量索引和 SQLite 是外部关联——删除一条记忆需要同时从向量索引和 SQLite 中移除，缺少统一事务，可能产生孤儿向量。
 
 ### 存储层三：审计日志层 — 数据全生命周期溯源
 
@@ -1913,7 +1913,7 @@ graph TD
     CHOICE -->|知识三元组| FACT_CREATE["Fact 创建<br/>embed() → FAISS → SQLite<br/>confidence + SPO 写入"]
     EP_CREATE --> EP["存储层一：SQLite → episodes 表<br/>content / importance / lambda / strength / faiss_id"]
     FACT_CREATE --> FACT["存储层一：SQLite → facts 表<br/>content / confidence / subject / relation / object / faiss_id"]
-    EP --> FAISS_INDEX["存储层二：FAISS 索引<br/>IndexFlatIP · 384维<br/>向量 → 语义搜索"]
+    EP --> FAISS_INDEX["存储层二：向量索引（usearch）<br/>Cos 度量 · 384维<br/>向量 → 语义搜索"]
     FACT --> FAISS_INDEX
     EP -.-> LOG["存储层三：审计日志<br/>recall_log / fact_confidence_log<br/>before/after 全追踪"]
     FAISS_INDEX --> QUERY["🔍 查询入口<br/>RecallEngine.recall()"]
@@ -1990,7 +1990,7 @@ for ep in episodes:
 | 写入方式 | INSERT 事务 | index.add() | INSERT append-only |
 | 查询方式 | SQL（精确匹配、过滤） | 向量检索（语义近似） | WHERE conditions |
 | ACID 支持 | ✅ 完整 ACID | ❌ 无事务 | ✅ INSERT 是原子的 |
-| 扩容方向 | 单文件 → 分片 | IndexFlatIP → IVF/IndexLSH | TTL 自动归档 |
+| 扩容方向 | 单文件 → 分片 | 精确 Cos → 近似 HNSW | TTL 自动归档 |
 | 恢复方式 | cp 文件即可 | 从 SQLite faiss_id 重建 | 只读历史，不需恢复 |
 | GlassCortex 现状 | ✅ 已实现 | ✅ 已实现 | 🔧 部分（缺少日志老化策略） |
 
@@ -2011,7 +2011,7 @@ for ep in episodes:
 
 **单文件的性能天花板**：单一的 SQLite 文件在当前规模（数千至数万条情节 + 事实）下完全够用。但随着对话量和事实量的增长——特别是生产环境数月运行后——单文件瓶颈开始显现：读取和写入无法并行（SQLite 写操作是串行的）、冷热数据不分（所有数据在同一个文件，每次查询扫全表）、文件增长到 GB 级别后的备份和迁移成本上升。
 
-**FAISS 索引的维护成本**：\`IndexFlatIP\` 是暴力索引——精确但不可扩展。切换到 IVF 或 IndexLSH 需要重建索引，而重建期间检索不可用。而且删除操作需要同步维护 FAISS 和 SQLite 的一致性——当前 \`delete_episode()\` 和 \`delete_fact()\` 提供了删除接口，但 FAISS 索引的删除需要 \`IndexManager.remove_faiss_ids()\` 配合，缺少统一的 CRUD 事务边界。
+**向量索引的维护成本**：精确的 Cos 度量是暴力索引——精确但不可扩展。切换到近似索引（如 HNSW）需要重建索引，而重建期间检索不可用。而且删除操作需要同步维护向量索引和 SQLite 的一致性——当前 \`delete_episode()\` 和 \`delete_fact()\` 提供了删除接口，但向量索引的删除需要 \`IndexManager.remove_faiss_ids()\` 配合，缺少统一的 CRUD 事务边界。
 
 **缺少冷热分层**：当前所有数据在同一处（即使是低置信度、极少被召回的记忆也在完整的 SQLite + FAISS 存储中）。资源浪费在「保存所有」而非「保留有价值」。多层存储架构（热层 = 最近高频、温层 = 有价值但不活跃、冷层 = 归档或摘要）可以显著降低存储成本并提升热数据的查询速度。
 
@@ -2442,7 +2442,7 @@ Phase 54+56 的三层架构已交付核心分类和迁移机制，但以下局�
 
 1. **tier_enabled 默认关闭**：三层架构是可选增强而非默认行为——大多数部署仍在单层 Ebbinghaus 模式下运行。开启需要同时启用 \`consolidation_enabled\`（日终固化调度），否则 tier 分类只执行一次而不会持续更新。
 
-2. **Cold 层 FAISS 索引浪费**：Cold 层记忆从检索范围排除后，其 FAISS 向量仍占据索引空间。在 10 万+ 向量规模下，Cold 层占比可能超过 60%——这意味着 FAISS 索引中超过一半的向量「占着空间但不参与检索」。理想的方案是按 tier 分拆 FAISS 索引（Hot+Warm 一个索引，Cold 归档到磁盘），但当前所有记忆共享单个 \`IndexIDMap(IndexFlatIP)\`。
+2. **Cold 层 FAISS 索引浪费**：Cold 层记忆从检索范围排除后，其 FAISS 向量仍占据索引空间。在 10 万+ 向量规模下，Cold 层占比可能超过 60%——这意味着 FAISS 索引中超过一半的向量「占着空间但不参与检索」。理想的方案是按 tier 分拆 FAISS 索引（Hot+Warm 一个索引，Cold 归档到磁盘），但当前所有记忆共享单个 usearch Cos 索引。
 
 3. **三权重需要针对部署场景调优**：默认权重（recency 0.4 / access 0.3 / importance 0.3）是通用设定——在问答型部署中 access 可能更重要（用户反复查同一知识点 = 高价值），在社交型部署中 recency 可能更关键。当前权重是硬编码的类常量，未通过配置暴露。
 
@@ -3152,7 +3152,7 @@ GlassCortex 的遗忘引擎 \`ForgettingEngine\` 只做一件事：计算每条�
 **真删的代价**：
 - 不可逆——删了就没了，用户后悔也无法找回
 - 级联影响——删除一段对话 → 从该对话抽取的所有事实跟着删除 → 这些事实参与的冲突仲裁记录丢失
-- 存储碎片——FAISS 索引在多次删除后可能产生内部碎片（IndexIDMap 的 remove_ids 是逻辑删除，底层数组不收缩）
+- faiss_id 不复用——usearch 的 \`remove_many\` 直接按 key 删除（删除后立即不再出现在 search 结果），但 faiss_id 空间单调递增（\`load\` 时 \`_next_id = max(存活 faiss_id)+1\`），不回收已删 ID
 
 ---
 
@@ -3225,12 +3225,17 @@ def delete_episode(self, episode_id: int) -> bool:
     self._db.commit()
     return cursor.rowcount > 0
 
-# IndexManager.remove_faiss_ids() — FAISS 索引删除
+# IndexManager.remove_faiss_ids() — 向量索引删除
 def remove_faiss_ids(self, ids: list[int]) -> int:
-    # FAISS IDSelectorArray 移除指定 ID，之后不再出现在 search 结果中
-    selector = faiss.IDSelectorArray(np.array(ids, dtype=np.int64))
-    self.index.remove_ids(selector)
-    # 注意：remove_ids 是逻辑删除，底层数组不收缩（碎片）
+    if not ids:
+        return 0
+    existing = sum(1 for fid in ids if fid in self._vectors)
+    if existing == 0:
+        return 0
+    self.index.remove_many(ids, False, 0)   # usearch 直接按 key 删除
+    for fid in ids:
+        self._vectors.pop(fid, None)        # 同步清理内存副本
+    return existing
 \`\`\`
 
 ### 当前实现状态
@@ -3257,7 +3262,7 @@ def remove_faiss_ids(self, ids: list[int]) -> int:
 
 **分级删除粒度**：现实中的「删除」很少是二元的。你可能想删除「某次对话中的密码」（精确目标），也可能想删除「所有关于前女友的记忆」（主题域），或者「上周三下午的所有对话」（时间窗口）。目前系统的删除粒度是单条情节，缺少集合级操作——未来需要支持按时间范围、按主题标签、按关联事实的批量删除。
 
-**FAISS 索引碎片化**：FAISS 的 \`remove_ids\` 是逻辑删除——被删向量的位置被标记为无效，但底层数组不收缩。持续删除后索引效率下降——检索时需要跳过已删除项。对于长期运行的系统（百万级记忆），可能需要定期重建索引（\`remove_ids\` → 重建 → 重新插入有效向量）。
+**索引删除语义与 ID 复用**：usearch 的 \`remove_many\` 直接按 key 删除，删除后不再出现在 search 结果（无 FAISS 式「逻辑删除、底层数组不收缩」的碎片问题）；但 \`faiss_id\` 空间单调递增——\`load\` 时 \`_next_id = max(存活 faiss_id) + 1\`，不会复用已删 ID。长期运行后 ID 空间持续增长，但索引本身无需定期重建来回收碎片。
 
 **软遗忘的「灰度」**：当前软遗忘是二值的——强度 ≥ 阈值就可见，< 阈值就不可见。但更精细的做法是「灰度遗忘」：强度在 0.05-0.15 之间的记忆，以概率 p = (strength - 0.05) / 0.1 随机出现。这更接近人类的记忆模式——你有时会突然想起一件很久以前的事，不是因为它重要，而是因为某种偶然的线索触发了它。
 

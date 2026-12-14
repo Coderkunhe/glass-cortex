@@ -1,6 +1,6 @@
 # 交接断点板（Handoff Board）
 
-> 最后更新: 2026-12-14 (Phase 66 Batch 178 Q2-2 ch2 对照修正已闭环 · Q2-2 收官)
+> 最后更新: 2026-12-14 (Phase 66 Batch 179 ch2.ts FAISS 行为错误声明清理已闭环)
 > **规则**：每批 commit 前更新本文件「当前断点」段。新会话首条读本文件即知断点，**无需再记接头暗号**。
 > 快速查看：`make handoff` 打印当前断点段。`make check-docs` 基线会自动浮出 `🔖 当前断点` 行（SessionStart hook 每次重启都跑 → 重启即见，无需记暗号），并在断点板落后于需求日志时告警。
 
@@ -8,13 +8,15 @@
 
 ## 🔖 当前断点（下一步直接做这个）
 
+**Phase 66 Batch 179 — ch2.ts FAISS 行为错误声明清理已闭环 ✅** — 1 内容文件（ch2.ts · 11 处 · 20 增/15 删）：IndexFlatIP→usearch `MetricKind.Cos`、remove_ids 逻辑删除→`remove_many` 直接删 key、FAISS 是 C++→usearch 是 C++、IVF/IndexLSH→HNSW 近似索引。行为错误声明清零，保留 faiss_id 列名（纯命名债）。tsc 0 · eslint 0 · vitest 1865。
+
 **Phase 66 Batch 178 — Q2-2 内容准确性 ch2 对照修正已闭环 ✅** — 1 内容文件（ch2.ts · ~60 处修正 · 225 增/241 删）：数值/配置错误（_estimate_tokens 公开化 3 处、768→384 维 8 处、召回参数 50→20/10→5/0.05→0.1、tier 权重 0.5/0.2→0.4/0.3、去重阈值 0.95→0.92、merge 增幅 +0.1→+0.145、删虚构配置 2 个）+ 虚构方法/类名（_build_extraction_prompt、FactStore、remove_ids、_compute_lambda 等）+ 虚构公式（composite_score 加权求和→乘法、删 recency_score 独立项）+ 虚构逻辑（importance→λ 分档、重要性由 LLM 评估、事实分级、TierRebalancer 归属）+ ~12 段虚构代码片段改真实签名 + 行号漂移 ~20 处。全部答案 stale、零实现 bug（ADR-003）。tsc 0 · eslint 0 · vitest 1865。含对抗审查 13/13 CONFIRMED + 补修 1🔴3🟠2🟡。
 
 **Q2-2 内容准确性** — 八章（ch6/ch5/ch7/ch8/ch4/ch3/ch1/ch2）全部对照闭环 ✅，累计 ~400 处 stale 修正，零实现 bug。
 
 **下一步**：Q2-2 收官，待用户 sign-off 排批下一阶段（Q2-3 前端架构 / Q4 DevOps / C9 i18n）。
 
-**遗留**：FAISS→usearch 命名债——ch2.ts 仍保留 IndexFlatIP / IndexIDMap / remove_ids 等 FAISS 专属表述（其他章节 ch1/ch5/ch7 亦保留），按 index.py「命名债后续 Batch 处理」约定登记 master-backlog 后续专项清理，不在 B178 内 blanket rename。
+**遗留**：FAISS→usearch 纯命名债——ch2.ts 保留 faiss_id 列名（45 处）+「FAISS 索引」泛指（其他章节 ch1/ch5/ch7 亦保留），**行为错误声明已在 B179 清理**。纯命名债按 index.py「命名债后续 Batch 处理」约定登记 master-backlog。
 
 ## 📌 上一步完成
 
