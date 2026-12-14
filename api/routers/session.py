@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Request
 
-from api.dependencies import EnginesDep, SettingsDep
+from api.dependencies import ApiKeyDep, EnginesDep, SettingsDep
 from api.schemas import SessionForgetRequest, SessionForgetResponse, WipeResponse
 from src.bootstrap import EngineBundle
 from src.logging import get_logger
@@ -20,7 +20,7 @@ router = APIRouter(prefix="/session", tags=["session"])
 logger = get_logger(__name__)
 
 
-@router.post("/forget", response_model=SessionForgetResponse)
+@router.post("/forget", response_model=SessionForgetResponse, dependencies=[ApiKeyDep])
 def forget_session(
     request: Request,
     body: SessionForgetRequest,
@@ -55,7 +55,7 @@ def forget_session(
     )
 
 
-@router.post("/reset", response_model=WipeResponse)
+@router.post("/reset", response_model=WipeResponse, dependencies=[ApiKeyDep])
 def reset_session(
     request: Request,
     engines: EngineBundle = EnginesDep,

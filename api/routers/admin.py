@@ -16,7 +16,9 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 
-router = APIRouter(prefix="/admin", tags=["admin"])
+from api.dependencies import ApiKeyDep
+
+router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[ApiKeyDep])
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 DOCS_DIR = PROJECT_ROOT / "docs"

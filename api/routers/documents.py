@@ -11,7 +11,7 @@ from typing import Any
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
-from api.dependencies import EnginesDep
+from api.dependencies import ApiKeyDep, EnginesDep
 from api.schemas import (
     DocumentAskRequest,
     DocumentAskResponse,
@@ -91,7 +91,7 @@ def _validate_upload(filename: str) -> None:
         )
 
 
-@router.post("/upload", response_model=DocumentUploadResponse)
+@router.post("/upload", response_model=DocumentUploadResponse, dependencies=[ApiKeyDep])
 async def upload_document(
     file: UploadFile = File(...),  # noqa: B008
     engines: Any = EnginesDep,
@@ -194,7 +194,7 @@ def ask_documents(
     return DocumentAskResponse(query=body.query, answer=answer, chunks=chunk_models)
 
 
-@router.delete("/{document_id}", response_model=DocumentInfo)
+@router.delete("/{document_id}", response_model=DocumentInfo, dependencies=[ApiKeyDep])
 def delete_document(
     document_id: int,
     engines: Any = EnginesDep,

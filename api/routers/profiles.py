@@ -12,7 +12,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
-from api.dependencies import EnginesDep, SettingsDep
+from api.dependencies import ApiKeyDep, EnginesDep, SettingsDep
 from api.schemas import (
     ProfileInfo,
     ProfileListResponse,
@@ -79,7 +79,7 @@ def current_profile(
     )
 
 
-@router.post("/switch", response_model=ProfileSwitchResponse)
+@router.post("/switch", response_model=ProfileSwitchResponse, dependencies=[ApiKeyDep])
 def switch_profile(
     body: ProfileSwitchRequest,
     request: Request,
@@ -130,7 +130,7 @@ def switch_profile(
     return ProfileSwitchResponse(profile=safe_name, status="switched")
 
 
-@router.post("/{name}", status_code=201, response_model=ProfileInfo)
+@router.post("/{name}", status_code=201, response_model=ProfileInfo, dependencies=[ApiKeyDep])
 def create_profile(name: str, settings: Any = SettingsDep) -> ProfileInfo:
     """创建新 Profile——新建目录、初始化空数据库 + FAISS 索引。
 
@@ -161,7 +161,7 @@ def create_profile(name: str, settings: Any = SettingsDep) -> ProfileInfo:
     )
 
 
-@router.delete("/{name}", status_code=204)
+@router.delete("/{name}", status_code=204, dependencies=[ApiKeyDep])
 def delete_profile(name: str, settings: Any = SettingsDep) -> None:
     """删除 Profile 目录——拒绝删除当前活跃的 Profile。"""
     safe_name = Settings.sanitize_profile_name(name)

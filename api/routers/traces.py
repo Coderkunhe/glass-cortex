@@ -9,7 +9,7 @@ from typing import Any, cast
 
 from fastapi import APIRouter, Query
 
-from api.dependencies import EnginesDep
+from api.dependencies import ApiKeyDep, EnginesDep
 from api.schemas import (
     DeleteTracesRequest,
     DeleteTracesResponse,
@@ -68,7 +68,7 @@ def trace_count(
     )
 
 
-@router.post("/delete-old", response_model=DeleteTracesResponse)
+@router.post("/delete-old", response_model=DeleteTracesResponse, dependencies=[ApiKeyDep])
 def delete_old_traces(
     body: DeleteTracesRequest,
     engines: Any = EnginesDep,

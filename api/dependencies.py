@@ -5,9 +5,11 @@
 
 from __future__ import annotations
 
+import os
+import secrets
 from typing import Any
 
-from fastapi import Depends, Request
+from fastapi import Depends, HTTPException, Request
 
 from src.bootstrap import EngineBundle
 
@@ -34,7 +36,26 @@ async def get_settings(request: Request) -> Any:
     return settings
 
 
+def require_api_key(request: Request) -> None:
+    """管理/写端点认证——校验 ``X-API-Key`` header 与环境变量 ``GLASSCORTEX_API_KEY``。
+
+    Fail-open 语义：``GLASSCORTEX_API_KEY`` 未设置（空）时认证禁用、直接放行——
+    本地开发与现有测试无需携带 key。设置后，受保护端点必须携带匹配的
+    ``X-API-Key``，否则返回 401。比较用 ``secrets.compare_digest`` 常量时间，
+    防时序侧信道。
+
+    Phase 73 Batch 1：X-API-Key 认证，单管理员无用户体系场景下的最简方案。
+    """
+    expected = os.environ.get("GLASSCORTEX_API_KEY", "")
+    if not expected:
+        return  # 认证未启用（fail-open）
+    provided = request.headers.get("X-API-Key", "")
+    if not secrets.compare_digest(provided.encode("utf-8"), expected.encode("utf-8")):
+        raise HTTPException(status_code=401, detail="缺少或无效的 X-API-Key")
+
+
 # 模块级单例以满足 B008 规范（默认参数不能含 Depends()）。
 # 必须在引用函数定义之后声明。
 EnginesDep = Depends(get_engines)
 SettingsDep = Depends(get_settings)
+ApiKeyDep = Depends(require_api_key)

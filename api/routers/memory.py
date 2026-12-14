@@ -7,7 +7,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 
-from api.dependencies import EnginesDep
+from api.dependencies import ApiKeyDep, EnginesDep
 from api.schemas import (
     DecayDelta,
     DecayRequest,
@@ -166,7 +166,7 @@ def recall_memories(
     )
 
 
-@router.post("/decay", response_model=DecayResponse)
+@router.post("/decay", response_model=DecayResponse, dependencies=[ApiKeyDep])
 def trigger_decay(
     body: DecayRequest = DecayRequest(),  # type: ignore[call-arg]  # noqa: B008
     engines: Any = EnginesDep,
@@ -186,6 +186,7 @@ def trigger_decay(
 @router.post(
     "/facts/{fact_id}/confidence",
     response_model=FactConfidenceUpdateResponse,
+    dependencies=[ApiKeyDep],
 )
 def update_fact_confidence(
     fact_id: int,
