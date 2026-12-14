@@ -21,7 +21,7 @@ GlassCortex 里置信度数字在三个地方产生：
 
 **1. Planner 层 — 四个模块共享同一套常量**
 
-在 \`src/planner/intent.py:34-35\`、\`src/planner/plan.py:28-29\`、\`src/planner/replan.py:29-30\`、\`src/planner/reflection.py:28-29\`，每个 Planner 模块都定义了一模一样的常量：
+在 \`src/planner/intent.py:34-35\`、\`src/planner/plan.py:32-33\`、\`src/planner/replan.py:37-38\`、\`src/planner/reflection.py:29-30\`，每个 Planner 模块都定义了一模一样的常量：
 
 \`\`\`
 _FALLBACK_CONFIDENCE = 0.3   # LLM 调用失败时使用
@@ -34,28 +34,28 @@ _CONFIDENCE_MAX = 1.0
 
 **2. 事实层 — 动态更新 but 无校准参考**
 
-\`src/memory/fact.py:307\` 的 merge 增强公式：
+\`src/memory/fact.py:313\` 的 merge 增强公式：
 \`\`\`python
 delta = settings.fact_delta_base + settings.fact_delta_sim_multiplier * 0.95
 # = 0.05 + 0.1 * 0.95 = 0.145
 \`\`\`
 当同样的 (subject, relation, object) 三元组再次出现，置信度增加 0.145。
 
-\`src/memory/fact.py:328-351\` 的冲突惩罚：
+\`src/memory/fact.py:324-352\` 的冲突惩罚：
 \`\`\`python
 conflict_penalty = settings.conflict_confidence_penalty  # 0.2
 new_conf = max(0.0, old_conf - conflict_penalty)
 \`\`\`
 当同样的 (s, r) 但不同的 o 出现，旧事实置信度降 0.2，新事实以（初始值 - 0.2）起步。
 
-这些数值（\`src/config.py:78-81\`）是手工调的参数，不是从事实的历史准确率数据中拟合出来的。
+这些数值（\`src/config.py:220-223\`）是手工调的参数，不是从事实的历史准确率数据中拟合出来的。
 
 **3. 召回层 — 置信度作为过滤因子**
 
-\`src/memory/recall.py:87-90\` 的召回过滤：
+\`src/memory/recall.py:96-99\` 的召回过滤：
 \`\`\`python
 confidence = cast(float, fact["confidence"])
-if confidence < threshold:  # 默认 0.1 (src/config.py:51)
+if confidence < threshold:  # 默认 0.1 (src/config.py:170)
     continue
 score = similarity * confidence
 \`\`\`
@@ -91,16 +91,16 @@ graph TD
     style ADJ fill:#fca5a5,stroke:#dc2626,color:#7f1d1d
 \`\`\`
 
-\`src/config.py:67\` 的 \`default_confidence = 0.5\` 是整个系统唯一可调的"旋钮值"。其他所有置信度常量和公式参数都是硬编码的，没有运行时自调整机制。
+\`src/config.py:198\` 的 \`default_confidence = 0.5\` 以及 recall_threshold、fact_delta_base/sim_multiplier、fact_initial_confidence、conflict_confidence_penalty 等都是可调的配置参数——但它们都是手工预设的静态值，没有运行时自调整机制。
 
 ### 三处置信度的对比
 
 | 产生源 | 赋值方式 | 能否被验证 | 代码位置 |
 |--------|---------|:--------:|---------|
-| Planner 常量 | 启发式硬编码 (0.3/0.5) | ❌ 无反馈采集 | \`intent.py:34\` \`plan.py:28\` \`replan.py:29\` \`reflection.py:28\` |
-| 事实合并增强 | 公式固定 (+0.145) | ❌ | \`fact.py:307\` \`config.py:78-79\` |
-| 事实冲突惩罚 | 固定 (-0.2) | ❌ | \`fact.py:328-351\` \`config.py:81\` |
-| 召回过滤 | threshold=0.1 | ❌ | \`recall.py:87\` \`config.py:51\` |
+| Planner 常量 | 启发式硬编码 (0.3/0.5) | ❌ 无反馈采集 | \`intent.py:34\` \`plan.py:32\` \`replan.py:37\` \`reflection.py:29\` |
+| 事实合并增强 | 公式固定 (+0.145) | ❌ | \`fact.py:313\` \`config.py:220-221\` |
+| 事实冲突惩罚 | 固定 (-0.2) | ❌ | \`fact.py:324-352\` \`config.py:223\` |
+| 召回过滤 | threshold=0.1 | ❌ | \`recall.py:96\` \`config.py:170\` |
 
 > 置信度：0.91`,
     l2: `### 置信度的完整生命周期（事实层视角）
@@ -110,11 +110,11 @@ graph TD
 \`\`\`mermaid
 %% title: 图：事实置信度生命周期——从入库到召回的全路径
 graph LR
-    A["① 新建事实<br/>confidence=0.6<br/>config.py:80"]
+    A["① 新建事实<br/>confidence=0.6<br/>config.py:222"]
     B["② 被确认<br/>同样三元组再次出现<br/>merge: +0.145"]
     C["③ 被挑战<br/>同(s,r)不同o<br/>conflict: -0.2"]
     D["④ 被遗忘<br/>DecayEngine.decay_all()<br/>按衰减曲线降权"]
-    E["⑤ 被过滤<br/>confidence < threshold(0.1)<br/>recall.py:88 直接丢弃"]
+    E["⑤ 被过滤<br/>confidence < threshold(0.1)<br/>recall.py:97 直接丢弃"]
 
     A -->|"再次出现"| B
     A -->|"冲突出现"| C
@@ -145,7 +145,7 @@ graph LR
 | LLM 自我评估 | 低（自我确认偏误） | 实时 | Token 成本 |
 | 人工标注 | 高 | 天-周 | 极高 |
 
-GlassCortex 已有第一和第二种信号——\`api/routers/memory.py:132\` 的 \`POST /memory/facts/{fact_id}/confidence\` 允许用户手动调置信度，\`src/memory/fact.py:328-351\` 的冲突检测自动降权。但它们只是信号源，不是校准链路——没有一个 PID 控制器在背后跑着说"我给了 100 次置信度估计，其中 73 次被验证正确，我高估了，下降 0.05"。
+GlassCortex 已有第一和第二种信号——\`api/routers/memory.py:187\` 的 \`POST /memory/facts/{fact_id}/confidence\` 允许用户手动调置信度，\`src/memory/fact.py:324-352\` 的冲突检测自动降权。但它们只是信号源，不是校准链路——没有一个 PID 控制器在背后跑着说"我给了 100 次置信度估计，其中 73 次被验证正确，我高估了，下降 0.05"。
 
 > 置信度：0.88`,
     l3: `### 行业实践
@@ -194,7 +194,7 @@ GlassCortex 已有第一和第二种信号——\`api/routers/memory.py:132\` �
     priority: "P3",
     confidence: { l0: 0.93, l1: 0.90, l2: 0.88, l3: 0.84 },
     overallConfidence: 0.84,
-    l0: 'GlassCortex 有两种机制区分「有信息但不确定」和「完全没有信息」——loss_detection_enabled (config.py:82) 触发事实抽取的完整性自检（知道可能有遗漏），planner_enabled 关闭时返回 confidence=0.0（知道完全无能为力）——但这个区分是隐式的，代码里没有一个显式的「知识边界」概念在运行时被系统查询。',
+    l0: 'GlassCortex 有两种机制区分「有信息但不确定」和「完全没有信息」——loss_detection_enabled (config.py:224) 触发事实抽取的完整性自检（知道可能有遗漏），planner_enabled 关闭时返回 confidence=0.0（知道完全无能为力）——但这个区分是隐式的，代码里没有一个显式的「知识边界」概念在运行时被系统查询。',
     l1: `一个图书管理员站在你面前。你问："你们有 18 世纪法国诗歌的原版吗？" 她可以有两种回答：
 
 - A："我不确定。我们的诗歌区在二楼，法国文学在靠窗那排，但我没具体查过 18 世纪的库存。你可以去那里翻翻，或者我帮你查一下目录。"（**已知的未知**——她知道信息在哪，知道怎么查，但不确切知道答案）
@@ -206,13 +206,13 @@ GlassCortex 已有第一和第二种信号——\`api/routers/memory.py:132\` �
 
 **分界点 1：loss_detection_enabled — 「我知道可能有遗漏」**
 
-在 \`src/config.py:82\`，有一个不起眼的开关：
+在 \`src/config.py:224\`，有一个不起眼的开关：
 
 \`\`\`
 loss_detection_enabled: bool = True
 \`\`\`
 
-当它为 True 时，\`src/memory/fact.py:182-183\` 在事实抽取的系统提示词末尾追加一句：
+当它为 True 时，\`src/memory/fact.py:188-189\` 在事实抽取的系统提示词末尾追加一句：
 
 \`\`\`python
 system_prompt += "7. 提取完成后，复查原始消息——如有遗漏的重要用户信息，请补充\\n"
@@ -222,7 +222,7 @@ system_prompt += "7. 提取完成后，复查原始消息——如有遗漏的�
 
 **分界点 2：planner_enabled 关闭 — 「我无能为力」**
 
-\`src/planner/intent.py:161-162\` 的 gate：
+\`src/planner/intent.py:171-172\` 的 gate：
 
 \`\`\`python
 if not settings.planner_enabled:
@@ -234,15 +234,15 @@ if not settings.planner_enabled:
 \`\`\`mermaid
 %% title: 图：已知的未知 vs 未知的未知——双通道检测模型
 graph TD
-    MSG["用户消息到达"] --> INTENT["意图分类<br/>intent.py:161"]
+    MSG["用户消息到达"] --> INTENT["意图分类<br/>intent.py:171"]
     INTENT --> CHECK{"planner_enabled?"}
     CHECK -->|"❌ 否"| UNK_UNK["🔴 未知的未知<br/>confidence=0.0<br/>系统完全无法处理"]
-    CHECK -->|"✅ 是"| FACT["事实抽取<br/>fact.py:182"]
+    CHECK -->|"✅ 是"| FACT["事实抽取<br/>fact.py:188"]
     FACT --> LOSS{"loss_detection<br/>enabled?"}
-    LOSS -->|"✅ 是"| KNOWN_UNK["🟡 已知的未知<br/>复查遗漏、冲突检测<br/>fact.py:183 · fact.py:319"]
+    LOSS -->|"✅ 是"| KNOWN_UNK["🟡 已知的未知<br/>复查遗漏、冲突检测<br/>fact.py:189 · fact.py:324"]
     LOSS -->|"❌ 否"| BEST["🟢 尽力而为<br/>无完整性自检<br/>不知道是否遗漏"]
 
-    KNOWN_UNK --> RECALL["认知操作继续<br/>recall.py:87 置信度过滤<br/>score = sim × confidence"]
+    KNOWN_UNK --> RECALL["认知操作继续<br/>recall.py:96 置信度过滤<br/>score = sim × confidence"]
     BEST --> RECALL
 
     style UNK_UNK fill:#fca5a5,stroke:#dc2626,color:#7f1d1d
@@ -258,8 +258,8 @@ graph TD
 |------|---------|--------|
 | \`loss_detection_enabled\` | 提升事实抽取召回率 | 暗示系统知道「我可能漏了东西」 |
 | \`planner_enabled\` | 开关 Planner 功能 | 暗示系统知道「我现在做不了这个」 |
-| 冲突检测 (\`fact.py:319-337\`) | 防止矛盾事实积累 | 暗示系统知道「我之前可能记错了」 |
-| 召回置信度过滤 (\`recall.py:87-88\`) | 排除低质量记忆 | 暗示系统知道「这段记忆不太可靠」 |
+| 冲突检测 (\`fact.py:324-352\`) | 防止矛盾事实积累 | 暗示系统知道「我之前可能记错了」 |
+| 召回置信度过滤 (\`recall.py:96-99\`) | 排除低质量记忆 | 暗示系统知道「这段记忆不太可靠」 |
 
 四个机制，四种不同形式的「知道自己不确定」，但没有任何一个代码路径显式地说：「我是已知的未知，让我告诉用户。」
 
@@ -268,15 +268,15 @@ graph TD
 
 **1. loss_detection_enabled — 最接近「已知的未知」**
 
-\`src/memory/fact.py:182-183\` 的复查提示词是事后检查——它在抽取结束后问 LLM「有没有漏掉的」。这个设计有一个微妙的局限：它只能检测到「抽取不完整」（漏了某些事实），不能检测到「抽取错误」（把事实搞错了）。换句话说，它知道可能「少了什么」，不知道「什么搞错了」。
+\`src/memory/fact.py:188-189\` 的复查提示词是事后检查——它在抽取结束后问 LLM「有没有漏掉的」。这个设计有一个微妙的局限：它只能检测到「抽取不完整」（漏了某些事实），不能检测到「抽取错误」（把事实搞错了）。换句话说，它知道可能「少了什么」，不知道「什么搞错了」。
 
 **2. planner_enabled — 最接近「未知的未知」**
 
-\`src/planner/intent.py:161-162\` 当 planner 被禁用时返回 confidence=0.0。但这和真正的「未知的未知」有一个关键区别——它不是因为系统发现自己做不到，而是因为管理员关了开关。真正的未知的未知应该是系统在运行时自检后发现「这个问题超出我的能力」，而不是被配置项挡在外面。
+\`src/planner/intent.py:171-172\` 当 planner 被禁用时返回 confidence=0.0。但这和真正的「未知的未知」有一个关键区别——它不是因为系统发现自己做不到，而是因为管理员关了开关。真正的未知的未知应该是系统在运行时自检后发现「这个问题超出我的能力」，而不是被配置项挡在外面。
 
 **3. 冲突检测 — 隐式的「我可能记错了」**
 
-\`src/memory/fact.py:319-337\` 在检测到同一个 (subject, relation) 出现不同的 object 时：
+\`src/memory/fact.py:324-352\` 在检测到同一个 (subject, relation) 出现不同的 object 时：
 
 \`\`\`python
 conflict_penalty = settings.conflict_confidence_penalty  # 0.2
@@ -287,7 +287,7 @@ new_conf = max(0.0, old_conf - conflict_penalty)
 
 **4. 召回置信度过滤 — 隐式的「我不够确定」**
 
-\`src/memory/recall.py:87-88\` 在召回时直接丢弃低置信度事实，threshold 默认 0.1（\`src/config.py:51\`）。这是一个静默操作——用户永远不会知道有一条低置信度的事实被扔掉了。如果被扔掉的恰好是用户最需要的信息，这个「已知的未知」变成了「遗忘的遗忘」——不仅不知道，而且不知道「自己不知道」。
+\`src/memory/recall.py:96-99\` 在召回时直接丢弃低置信度事实，threshold 默认 0.1（\`src/config.py:170\`）。这是一个静默操作——用户永远不会知道有一条低置信度的事实被扔掉了。如果被扔掉的恰好是用户最需要的信息，这个「已知的未知」变成了「遗忘的遗忘」——不仅不知道，而且不知道「自己不知道」。
 
 ### 如果做一个显式的「知识边界查询」
 
@@ -318,7 +318,7 @@ def query_knowledge_boundary(self, question: str) -> KnowledgeBoundary:
 
 ### 未解决的三个问题
 
-1. **「遗忘的遗忘」**——如果一条低置信度事实在 recall.py:88 被丢弃，用户不会知道。但如果这条被丢弃的事实恰好包含了用户当前问题的关键信息，系统既不知道答案，也不知道「自己曾经有过答案但扔掉了」。这是元认知的递归陷阱——你不知道你不知道什么。
+1. **「遗忘的遗忘」**——如果一条低置信度事实在 recall.py:97 被丢弃，用户不会知道。但如果这条被丢弃的事实恰好包含了用户当前问题的关键信息，系统既不知道答案，也不知道「自己曾经有过答案但扔掉了」。这是元认知的递归陷阱——你不知道你不知道什么。
 
 2. **区分缺失和沉默**——空列表可能意味着「我没存储相关信息」（真的不知道），也可能意味着「我存储了但没找到」（有但不知道在哪），也可能意味着「我找到了但置信度太低扔掉了」（有但不敢相信）。这三种情况对用户的含义完全不同，但当前代码把它们全部折叠成了「没有召回结果」。
 
@@ -351,7 +351,7 @@ def query_knowledge_boundary(self, question: str) -> KnowledgeBoundary:
     priority: "P3",
     confidence: { l0: 0.93, l1: 0.90, l2: 0.88, l3: 0.83 },
     overallConfidence: 0.83,
-    l0: 'GlassCortex 的规划系统有 4 个已交付子阶段——Intent（intent.py 289 行）→ Plan（plan.py 341 行，含 plan_history 历史注入）→ Replan（replan.py 809 行，含 StepStatus/StepRecord 步骤监控）→ Reflection（reflection.py 1079 行，含 post_mortem 事后偏差分析 + distill_plan_template 知识蒸馏）——它们构成完整的意图→执行→纠偏→反思闭环。冲突检测（fact.py:319-337）在事实层是实时自审查，但其审查范围仅限于「两个事实是不是打架」，不覆盖回复内容质量。"回复发出前的强制闸门"（逐条 LLM 输出质量审查）仍为远期方向。',
+    l0: 'GlassCortex 的规划系统有 4 个已交付子阶段——Intent（intent.py 291 行）→ Plan（plan.py 343 行，含 plan_history 历史注入）→ Replan（replan.py 812 行，含 StepStatus/StepRecord 步骤监控）→ Reflection（reflection.py 1081 行，含 post_mortem 事后偏差分析 + distill_plan_template 知识蒸馏）——它们构成完整的意图→执行→纠偏→反思闭环。冲突检测（fact.py:324-352）在事实层是实时自审查，但其审查范围仅限于「两个事实是不是打架」，不覆盖回复内容质量。"回复发出前的强制闸门"（逐条 LLM 输出质量审查）仍为远期方向。',
     l1: `假设你是一个写作者，刚写完一篇长文章的初稿。你有两种习惯可选：
 
 - **习惯 A**：写完直接发给编辑，编辑看到了错别字和逻辑漏洞，退回来让你改。
@@ -363,7 +363,7 @@ def query_knowledge_boundary(self, question: str) -> KnowledgeBoundary:
 
 **ReflectionEngine — 会话结束后反思**
 
-\`src/planner/reflection.py\`（1079 行）的 \`reflect()\` 方法在会话结束后运行。它会拿用户消息、意图类别、生成的计划和对话摘要，交给 LLM 去评价：
+\`src/planner/reflection.py\`（1081 行）的 \`reflect()\` 方法在会话结束后运行。它会拿用户消息、意图类别、生成的计划和对话摘要，交给 LLM 去评价：
 - 计划是否匹配了实际对话？
 - 有什么遗漏或冗余？
 - 有什么可以改进的？
@@ -374,13 +374,13 @@ Phase 61 扩展了反思（reflection）能力——\`post_mortem()\` 对比实�
 
 **ReplanDetector — 检测意图漂移**
 
-\`src/planner/replan.py\`（809 行）已升级为完整的动态重规划引擎——\`detect_replan()\` 检测意图漂移，\`monitor_step()\` 通过 StepStatus/StepRecord 监控每步执行（5 态：pending/in_progress/completed/failed/skipped），\`generate_partial_replan()\` 从失败步骤局部重规划，DAG 依赖自动重算。ReplanComparePanel 前端并排展示原计划 vs 修正计划。用户可通过 PATCH API 逐步骤干预（跳过/修改/补充）。
+\`src/planner/replan.py\`（812 行）已升级为完整的动态重规划引擎——\`detect_replan()\` 检测意图漂移，\`monitor_step()\` 通过 StepStatus/StepRecord 监控每步执行（5 态：pending/in_progress/completed/failed/skipped），\`generate_partial_replan()\` 从失败步骤局部重规划，DAG 依赖自动重算。ReplanComparePanel 前端并排展示原计划 vs 修正计划。用户可通过 PATCH API 逐步骤干预（跳过/修改/补充）。
 
 但仍然是事后的——它在用户纠正或步骤失败后运行，不是在回复发出前运行。
 
 **冲突检测 — 唯一的实时自我审查**
 
-\`src/memory/fact.py:319-337\` 在每次事实入库前跑冲突检测。这是 GlassCortex 唯一在「写入」前执行的自我审查——如果一个事实和已有记忆矛盾，它在入库前就被标记了。但冲突检测的范围仅限于「两个事实是否矛盾」，不检测「这个事实本身是不是对的」或「这个回复质量是否足够」。
+\`src/memory/fact.py:324-352\` 在每次事实入库前跑冲突检测。这是 GlassCortex 唯一在「写入」前执行的自我审查——如果一个事实和已有记忆矛盾，它在入库前就被标记了。但冲突检测的范围仅限于「两个事实是否矛盾」，不检测「这个事实本身是不是对的」或「这个回复质量是否足够」。
 
 \`\`\`mermaid
 %% title: 图：自我审查机制——已有的事后能力 vs 缺失的事前闸门
@@ -388,7 +388,7 @@ graph LR
     subgraph 已有["✅ 已有 — 事后审查"]
         REFLECT["ReflectionEngine<br/>会话结束后反思<br/>reflection.py"]
         REPLAN["ReplanDetector<br/>用户纠正后检测<br/>replan.py"]
-        CONFLICT["冲突检测<br/>事实入库前检查<br/>fact.py:319"]
+        CONFLICT["冲突检测<br/>事实入库前检查<br/>fact.py:324"]
     end
 
     subgraph 缺失["❌ 缺失 — 事前闸门"]
@@ -436,12 +436,12 @@ def generate(self, messages: list[dict]) -> tuple[str, dict]:
 |------|:--------------:|:--------:|:------:|
 | 事后反思（Reflection） | \`reflection.py\` | 会话结束后 | ❌ 不阻断，仅展示 |
 | 事后修正（Replan） | \`replan.py\` | 用户纠正后 | ❌ 不阻断，仅记录 |
-| 入库前自检（Conflict） | \`fact.py:319-337\` | 写数据库前 | ⚠️ 降价但不拒绝 |
+| 入库前自检（Conflict） | \`fact.py:324-352\` | 写数据库前 | ⚠️ 降价但不拒绝 |
 | 回复前自检（目标） | 不存在 | 生成后，发送前 | ✅ 应阻断/修正后发 |
 
 ### 冲突检测的自审查模型——一个可以推广的模式
 
-\`src/memory/fact.py:319-337\` 的冲突检测之所以有效，是因为它有一个明确的可证伪标准：**同一个 (s, r) 出现不同的 o = 矛盾**。这个逻辑是机械的、不需要 LLM 调用的、不依赖自然语言理解的。
+\`src/memory/fact.py:324-352\` 的冲突检测之所以有效，是因为它有一个明确的可证伪标准：**同一个 (s, r) 出现不同的 o = 矛盾**。这个逻辑是机械的、不需要 LLM 调用的、不依赖自然语言理解的。
 
 如果要在回复层做类似的机械检查，需要定义一组可机械执行的规则：
 
@@ -458,7 +458,7 @@ def generate(self, messages: list[dict]) -> tuple[str, dict]:
 
 ### 事实抽取失败的静默处理——一次自我审查的缺席
 
-\`src/chat/engine.py:324-331\` 的事实抽取异常处理是刻意的静默：
+\`src/chat/engine.py:772-786\` 的事实抽取异常处理是刻意的静默：
 
 \`\`\`python
 try:
@@ -527,18 +527,18 @@ GlassCortex 的能力边界在 \`src/config.py\` 中以十个布尔开关的形�
 
 | 开关 | 默认值 | 控制的能力 | 关闭后的行为 | 来源 Phase |
 |------|:-----:|-----------|-------------|:---------:|
-| \`planner_enabled\` (L89) | True | 意图（intent）分类（5 类） | \`intent.py:161\` 返回 confidence=0.0，跳过 LLM 调用 | Phase 37 |
-| \`plan_generation_enabled\` (L92) | True | 任务规划 DAG 生成 | \`plan.py:122\` 返回空 PlanResult + rationale="任务规划已禁用" | Phase 53 |
-| \`plan_storage_enabled\` (L93) | False | 任务规划持久化存储 | 不写入 plan_runs 表 | Phase 53 |
-| \`plan_history_enabled\` (L95) | False | 历史计划检索注入 | \`PlanHistoryRetriever\` 不查询历史计划 | Phase 60 |
-| \`mmr_enabled\` (L57) | True | MMR 多样性召回重排 | 回退到纯相关性排序，无多样性保证 | Phase 29 |
-| \`loss_detection_enabled\` (L82) | True | 事实抽取完整性自检 | \`fact.py:182\` 不在系统提示词末尾追加复查指令 | Phase 1 |
-| \`routing_enabled\` (L101) | False | 模型路由（简单任务→轻量模型） | ModelRouter 不执行路由决策 | Phase 55 |
-| \`tier_enabled\` (L107) | False | 热/温/冷三层记忆分级 | TierClassifier 不执行分层，所有记忆统一处理 | Phase 54 |
-| \`consolidation_enabled\` (L116) | False | 日终慢降温记忆固化 | ConsolidationCore 不调整 importance/λ | Phase 56 |
-| \`session_boundary_enabled\` (L129) | False | 会话边界检测与摘要 | 不自动产生 SessionSummary | Phase 61 |
+| \`planner_enabled\` (L231) | True | 意图（intent）分类（5 类） | \`intent.py:171\` 返回 confidence=0.0，跳过 LLM 调用 | Phase 37 |
+| \`plan_generation_enabled\` (L234) | True | 任务规划 DAG 生成 | \`plan.py:134\` 返回空 PlanResult + rationale="任务规划已禁用" | Phase 53 |
+| \`plan_storage_enabled\` (L235) | False | 任务规划持久化存储 | 不写入 plan_runs 表 | Phase 53 |
+| \`plan_history_enabled\` (L242) | False | 历史计划检索注入 | \`PlanHistoryRetriever\` 不查询历史计划 | Phase 60 |
+| \`mmr_enabled\` (L180) | True | MMR 多样性召回重排 | 回退到纯相关性排序，无多样性保证 | Phase 29 |
+| \`loss_detection_enabled\` (L224) | True | 事实抽取完整性自检 | \`fact.py:188\` 不在系统提示词末尾追加复查指令 | Phase 1 |
+| \`routing_enabled\` (L286) | False | 模型路由（简单任务→轻量模型） | ModelRouter 不执行路由决策 | Phase 55 |
+| \`tier_enabled\` (L257) | False | 热/温/冷三层记忆分级 | TierClassifier 不执行分层，所有记忆统一处理 | Phase 54 |
+| \`consolidation_enabled\` (L270) | False | 日终慢降温记忆固化 | ConsolidationCore 不调整 importance/λ | Phase 56 |
+| \`session_boundary_enabled\` (L327) | False | 会话边界检测与摘要 | 不自动产生 SessionSummary | Phase 61 |
 
-这十个开关是系统对自己能力的显式认知。当 \`planner_enabled=False\` 时，\`intent.py:161-162\` 明确返回 \`IntentResult("提问", 0.0, "Planner 已禁用")\`——系统知道自己不能做意图分类，并且把这个信息编码进了返回值。
+这十个开关是系统对自己能力的显式认知。当 \`planner_enabled=False\` 时，\`intent.py:171-172\` 明确返回 \`IntentResult("提问", 0.0, "Planner 已禁用")\`——系统知道自己不能做意图分类，并且把这个信息编码进了返回值。
 
 ### 八个隐式能力域（API 路由模块）
 
@@ -546,14 +546,14 @@ GlassCortex 的能力边界在 \`src/config.py\` 中以十个布尔开关的形�
 
 | 路由模块 | 提供的能力 | 是否有开关 | 代码行数 |
 |---------|-----------|:--------:|:------:|
-| \`chat.py\` | 对话生成 + 流式响应 | ❌ 无开关 | 283 |
-| \`memory.py\` | 事实 CRUD + 置信度手动调整 | ❌ 无开关 | 226 |
+| \`chat.py\` | 对话生成 + 流式响应 | ❌ 无开关 | 608 |
+| \`memory.py\` | 事实 CRUD + 置信度手动调整 | ❌ 无开关 | 224 |
 | \`context.py\` | 上下文窗口查询 + 分区 | ❌ 无开关 | 94 |
-| \`planner.py\` | 意图分类 + 任务规划 + 反思 | ✅ planner_enabled | 336 |
-| \`traces.py\` | 管线追踪数据查询 | ❌ 无开关 | 93 |
-| \`metrics.py\` | Token 使用统计 | ❌ 无开关 | 47 |
+| \`planner.py\` | 意图分类 + 任务规划 + 反思 | ✅ planner_enabled | 348 |
+| \`traces.py\` | 管线追踪数据查询 | ❌ 无开关 | 104 |
+| \`metrics.py\` | Token 使用统计 | ❌ 无开关 | 71 |
 | \`profiles.py\` | 用户画像管理（Profile/session 摘要） | ❌ 无开关 | 183 |
-| \`session.py\` | 会话管理（总结/反思查询） | ❌ 无开关 | 65 |
+| \`session.py\` | 会话管理（总结/反思查询） | ❌ 无开关 | 93 |
 
 这八个模块的能力没有一个在运行时被系统本身查询。没有一个函数叫 \`get_my_capabilities()\`，没有一个启动自检说"我现在有对话能力、记忆能力、上下文能力……但 Planner 关了"。能力清单分布在 config 和路由注册中，是给人（开发者）看的架构文档，不是给系统自己查的运行时数据。
 
@@ -574,7 +574,7 @@ graph TD
     subgraph 不能做["❌ 明确不能做"]
         NORECUR["递归自我审查<br/>（生成→审查→重写→再审查）"]
         NOCALIB["置信度自动校准<br/>（无反馈回路）"]
-        NOMULTI["多模型协作<br/>（仅单一 deepseek-v4-flash）"]
+        NOMULTI["多模型协作<br/>（flash/pro 双模型路由，无多模型协作）"]
     end
 
     SWITCH -->|"运行时生效"| ROUTES
@@ -609,10 +609,10 @@ graph TD
 
 | 能力 | 开关 | 禁用时行为 | 代码位置 |
 |------|------|-----------|---------|
-| 意图分类（5 类） | \`planner_enabled\` | 返回 confidence=0.0，跳过 LLM 调用 | \`intent.py:161\` |
-| 任务规划 DAG | \`plan_generation_enabled\` | 返回空 PlanResult + rationale | \`plan.py:122\` |
-| MMR 多样性召回 | \`mmr_enabled\` | 静默回退纯相关性排序 | \`config.py:57\` |
-| 事实抽取完整性自检 | \`loss_detection_enabled\` | 不在 prompt 末尾追加复查指令 | \`config.py:82\` / \`fact.py:182\` |
+| 意图分类（5 类） | \`planner_enabled\` | 返回 confidence=0.0，跳过 LLM 调用 | \`intent.py:171\` |
+| 任务规划 DAG | \`plan_generation_enabled\` | 返回空 PlanResult + rationale | \`plan.py:134\` |
+| MMR 多样性召回 | \`mmr_enabled\` | 静默回退纯相关性排序 | \`config.py:180\` |
+| 事实抽取完整性自检 | \`loss_detection_enabled\` | 不在 prompt 末尾追加复查指令 | \`config.py:224\` / \`fact.py:188\` |
 
 **📦 隐式常驻（10 项）——能做但"不自知"，无开关，永不关闭**
 
@@ -630,9 +630,9 @@ graph TD
 
 **第一类：能做但不知道**——嵌入、缓存（cache）、遗忘（forgetting）引擎、反思引擎这些能力在代码中存在且正常工作，但没有任何机制让系统在运行时自检"我有这些能力"。如果用户问"你能做反思吗？"，系统无法查询 \`reflection.py\` 的存在来回答——它只能靠 LLM 的训练数据猜测。
 
-**第二类：不能做但不知道自己不能做**——系统没有多模型协作（只有一个 deepseek-v4-flash）、没有置信度自动校准（q8.1）、没有递归自我审查（q8.3）。但这些"不能做"没有被显式记录为能力边界的"负数空间"。一个真正的自画像应该同时包含"我能做什么"和"我不能做什么"。
+**第二类：不能做但不知道自己不能做**——系统没有多模型协作（有 flash/pro 双模型路由，无多模型协作）、没有置信度自动校准（q8.1）、没有递归自我审查（q8.3）。但这些"不能做"没有被显式记录为能力边界的"负数空间"。一个真正的自画像应该同时包含"我能做什么"和"我不能做什么"。
 
-**第三类：能做但条件性的**——\`plan_generation_enabled\` 依赖 \`planner_enabled\` 为 True（如果 planner 都关了，计划生成不可能工作）。这是能力之间的依赖关系，但当前代码中没有显式的依赖图——\`plan.py:122\` 做了自己的 gate 检查，但没有检查上游的 \`planner_enabled\`。
+**第三类：能做但条件性的**——\`plan_generation_enabled\` 依赖 \`planner_enabled\` 为 True（如果 planner 都关了，计划生成不可能工作）。这是能力之间的依赖关系，但当前代码中没有显式的依赖图——\`plan.py:134\` 做了自己的 gate 检查，但没有检查上游的 \`planner_enabled\`。
 
 ### 如果做一个能力自画像查询
 
@@ -737,15 +737,15 @@ A 是过度自信，B 是甩锅，C 是**分级求助**——它给了你能行�
 | 档位 | 置信度区间 | 内部触发条件 | 理想的用户表述 | 代码位置 |
 |:---:|:--------:|------------|--------------|---------|
 | 🟢 **确信** | ≥ 0.7 | LLM 成功返回，字段完整 | 直接给出答案，不附加不确定性声明 | 正常运行路径 |
-| 🟡 **不确定** | 0.3-0.7 | LLM 调用失败（_FALLBACK_CONFIDENCE=0.3）或 JSON 解析降级（_DEFAULT_CONFIDENCE=0.5） | "我认为是 X，但建议你核实一下" | \`intent.py:34\` \`plan.py:28\` \`replan.py:29\` \`reflection.py:28\` |
-| 🔴 **无法回答** | < 0.3 或 0.0 | Planner 完全禁用（intent.py:161-162）或 ReplanDetector 解析失败兜底（replan.py:349-355） | "我现在无法回答这个问题，但我可以……" | \`intent.py:161-162\` \`replan.py:349-355\` |
+| 🟡 **不确定** | 0.3-0.7 | LLM 调用失败（_FALLBACK_CONFIDENCE=0.3）或 JSON 解析降级（_DEFAULT_CONFIDENCE=0.5） | "我认为是 X，但建议你核实一下" | \`intent.py:34\` \`plan.py:32\` \`replan.py:37\` \`reflection.py:29\` |
+| 🔴 **无法回答** | < 0.3 或 0.0 | Planner 完全禁用（intent.py:171-172）或 ReplanDetector 解析失败兜底（replan.py:615-625） | "我现在无法回答这个问题，但我可以……" | \`intent.py:171-172\` \`replan.py:615-625\` |
 
 这三档不是人为设计的——它们是从代码的异常处理路径中自然生长出来的。设计者可能没有想过"求助升级粒度"，但他们在写 try-catch 时已经做出了三档决策。
 
 \`\`\`mermaid
 %% title: 图：Planner 三档求助升级——从内部置信度到用户表述的映射
 graph TD
-    START["用户发来消息"] --> INTENT["意图分类<br/>intent.py:161"]
+    START["用户发来消息"] --> INTENT["意图分类<br/>intent.py:171"]
     INTENT --> CHECK{"planner_enabled?"}
     CHECK -->|"❌ 禁用"| TIER3["🔴 无法回答<br/>confidence=0.0<br/>'Planner 已禁用'"]
     CHECK -->|"✅ 启用"| CALL["LLM 调用<br/>分类 + 解析"]
@@ -765,17 +765,17 @@ graph TD
 
 三档天然存在，但没有任何代码把它们翻译成用户语言。原因不是技术上的——是架构上的。Planner 层和 ChatEngine 的回复生成层是分立的：Planner 知道置信度，ChatEngine 知道怎么说话，但两者之间没有一个"翻译层"把置信度值映射为表述策略。
 
-在 \`src/chat/engine.py:324-331\`，事实抽取失败被静默吞咽——这是正确的底线设计（抽取失败不应阻断对话），但它也意味着用户永远不会被告知"我这轮对话没记住你说了什么"。一个真正的分级机制应该在某些层"静默降级"，在另一些层"告知用户"——区分这两者正是求助升级粒度的设计核心。
+在 \`src/chat/engine.py:772-786\`，事实抽取失败被静默吞咽——这是正确的底线设计（抽取失败不应阻断对话），但它也意味着用户永远不会被告知"我这轮对话没记住你说了什么"。一个真正的分级机制应该在某些层"静默降级"，在另一些层"告知用户"——区分这两者正是求助升级粒度的设计核心。
 
 > 置信度：0.92`,
     l2: `### 各 Planner 模块的降级策略——单一是最好的分档起点
 
 | 模块 | LLM 成功 | API 失败 | JSON 解析失败 | 完全禁用 |
 |------|:--------:|:--------:|:----------:|:------:|
-| IntentClassifier | 正常分类 + confidence | _FALLBACK_CONFIDENCE=0.3 | 三阶回退解析 → 最低兜底 | confidence=0.0 (\`intent.py:161\`) |
-| PlanGenerator | PlanResult + confidence | _FALLBACK_CONFIDENCE=0.3 | 三阶回退解析 → 空 PlanResult | rationale="任务规划已禁用" (\`plan.py:122\`) |
-| ReplanDetector | 检测结果 + confidence | _FALLBACK_CONFIDENCE=0.3 | 兜底 drift_detected=False (\`replan.py:349\`) | drift_detected=False (\`replan.py:136\`) |
-| ReflectionEngine | 反思结果 + confidence | _FALLBACK_CONFIDENCE=0.3 | 空反思列表 | "已跳过反思" (\`reflection.py:108\`) |
+| IntentClassifier | 正常分类 + confidence | _FALLBACK_CONFIDENCE=0.3 | 三阶回退解析 → 最低兜底 | confidence=0.0 (\`intent.py:171\`) |
+| PlanGenerator | PlanResult + confidence | _FALLBACK_CONFIDENCE=0.3 | 三阶回退解析 → 空 PlanResult | rationale="任务规划已禁用" (\`plan.py:134\`) |
+| ReplanDetector | 检测结果 + confidence | _FALLBACK_CONFIDENCE=0.3 | 兜底 drift_detected=False (\`replan.py:615\`) | drift_detected=False (\`replan.py:594\`) |
+| ReflectionEngine | 反思结果 + confidence | _FALLBACK_CONFIDENCE=0.3 | 空反思列表 | "已跳过反思" (\`reflection.py:176\`) |
 
 这四个模块共享同一套降级策略但各自独立实现。如果要加一个统一的"求助升级"翻译层，最自然的做法是在 ChatEngine 的 \`generate()\` 返回前插入一个 \`_format_confidence_hint()\` 方法——把 Planner 的置信度信号转换为一条面向用户的话。
 
@@ -794,7 +794,7 @@ def _format_confidence_hint(self, intent: IntentResult) -> str:
 
 ### 异常处理层级——什么时候沉默，什么时候开口
 
-\`src/chat/engine.py:324-331\` 的事实抽取异常处理展示了一个刻意的设计选择：
+\`src/chat/engine.py:772-786\` 的事实抽取异常处理展示了一个刻意的设计选择：
 
 \`\`\`python
 try:
@@ -867,7 +867,7 @@ vs \`api/routers/chat.py:401-403\` 的 LLM 生成失败：
     priority: "P3",
     confidence: { l0: 0.94, l1: 0.92, l2: 0.89, l3: 0.86 },
     overallConfidence: 0.86,
-    l0: 'GlassCortex 当前每轮对话最少 2 次、最多 6 次 LLM 调用——核心对话 1 次，元认知层 1-5 次（意图分类 + 事实抽取 + 任务规划 + 重规划检测 + 反思）。反思调用（Phase 61）内部包含 post_mortem 事后偏差分析和 distill_plan_template 知识蒸馏两个子操作——它们共享同一次 LLM 调用，不产生独立成本。元认知层中部分为零 LLM 调用（ModelRouter 规则链决策、PlanHistoryRetriever Jaccard 相似检索（retrieval）、StepRecord 步骤监控、计划历史注入的模式提取）——这些是机械执行，不产生 Token 消耗。元认知成本已经不是一个"可以忽略"的后台开销——它在最坏情况下接近核心对话成本的 60-80%。',
+    l0: 'GlassCortex 当前每轮对话最少 2 次、最多 6 次 LLM 调用——核心对话 1 次，元认知层 1-5 次（意图分类 + 事实抽取 + 任务规划 + 重规划检测 + 反思）。反思层（Phase 61）除 reflect() 主反思外，还定义了 post_mortem 事后偏差分析、distill_plan_template 知识蒸馏、extract_meta_knowledge 元知识提取三个独立方法——它们各有独立 LLM 调用代码，但尚未接入运行时调用链（仅测试覆盖），因此不产生额外运行时成本。元认知层中部分为零 LLM 调用（ModelRouter 规则链决策、PlanHistoryRetriever Jaccard 相似检索（retrieval）、StepRecord 步骤监控、计划历史注入的模式提取）——这些是机械执行，不产生 Token 消耗。元认知成本已经不是一个"可以忽略"的后台开销——5 次元认知调用的 max_tokens 上限总和约为核心对话的 44%（按 max_tokens 上限，实际消耗远低于此）。',
     l1: `假设你是一家餐厅的厨师长。你每做一道菜，都有一个质检员站在旁边。他的工作是：
 
 - 你开始做菜前，他先判断"这道菜应该是什么菜系？"（意图分类）
@@ -878,26 +878,26 @@ vs \`api/routers/chat.py:401-403\` 的 LLM 生成失败：
 
 所有这些质检工作的成本是多少？质检员也是要发工资的——他的每一次检查都需要调用 LLM，而 LLM 调用是要花钱的。
 
-现在问题来了：这个质检员的工资已经超过了你做菜的成本。
+现在问题来了：这个质检员的工资已经快赶上你做菜成本的一半了。
 
 ### 当前每轮对话的 LLM 调用全链路
 
 \`\`\`mermaid
-%% title: 图：一轮对话的 LLM 调用全景——6 次调用，元认知层超过核心层
+%% title: 图：一轮对话的 LLM 调用全景——6 次调用，元认知层约为核心层一半
 graph TD
-    USER["用户消息到达"] --> INTENT["① 意图分类<br/>max_tokens=128<br/>intent.py:209"]
+    USER["用户消息到达"] --> INTENT["① 意图分类<br/>max_tokens=512<br/>intent.py:219"]
     INTENT --> PLAN{"plan_generation<br/>_enabled?"}
-    PLAN -->|"✅ 是"| PLAN_CALL["② 任务规划<br/>max_tokens=256<br/>plan.py:173"]
+    PLAN -->|"✅ 是"| PLAN_CALL["② 任务规划<br/>max_tokens=256<br/>plan.py:243"]
     PLAN -->|"❌ 否"| CHAT
-    PLAN_CALL --> CHAT["③ 对话生成<br/>max_tokens=1024<br/>engine.py:185"]
+    PLAN_CALL --> CHAT["③ 对话生成<br/>max_tokens=4096<br/>engine.py:430"]
     CHAT --> FACT{"FactExtractor<br/>存在?"}
-    FACT -->|"✅ 是"| FACT_CALL["④ 事实抽取<br/>max_tokens=512<br/>fact.py:212"]
+    FACT -->|"✅ 是"| FACT_CALL["④ 事实抽取<br/>max_tokens=512<br/>fact.py:218"]
     FACT -->|"❌ 否"| REPLAN
     FACT_CALL --> REPLAN{"用户纠正<br/>意图漂移?"}
-    REPLAN -->|"✅ 是"| REPLAN_CALL["⑤ 重规划检测<br/>max_tokens=256<br/>replan.py:231"]
+    REPLAN -->|"✅ 是"| REPLAN_CALL["⑤ 重规划检测<br/>max_tokens=256<br/>replan.py:406"]
     REPLAN -->|"❌ 否"| REFLECT
     REPLAN_CALL --> REFLECT{"会话结束?"}
-    REFLECT -->|"✅ 是"| REFLECT_CALL["⑥ 反思<br/>max_tokens=256<br/>reflection.py:183"]
+    REFLECT -->|"✅ 是"| REFLECT_CALL["⑥ 反思<br/>max_tokens=256<br/>reflection.py:249"]
     REFLECT -->|"❌ 否"| DONE["返回用户"]
     REFLECT_CALL --> DONE
 
@@ -909,18 +909,18 @@ graph TD
     style CHAT fill:#34d399,stroke:#059669,color:#fff
 \`\`\`
 
-黄色节点是元认知层（5 次调用），绿色节点是核心对话（1 次调用）。在最坏情况下，5 次元认知调用的 max_tokens 总和是 1408——比核心对话生成的 1024 还多 37%。
+黄色节点是元认知层（5 次调用），绿色节点是核心对话（1 次调用）。在最坏情况下，5 次元认知调用的 max_tokens 总和是 1792——约为核心对话生成 4096 的 44%。
 
 ### 成本分解——按调用目的
 
 | 调用 | max_tokens | 触发条件 | 是元认知吗 | 每 1M Token 成本（输出） |
 |------|:--------:|---------|:--------:|:---------------------:|
-| ③ 对话生成 | 1024 | 每轮必调 | ❌ 核心 | ¥2.00 |
+| ③ 对话生成 | 4096 | 每轮必调 | ❌ 核心 | ¥8.00 |
 | ④ 事实抽取 | 512 | FactExtractor 存在时每轮 | ✅ 记忆元认知 | ¥1.00 |
 | ② 任务规划 | 256 | plan_generation_enabled=True | ✅ 规划元认知 | ¥0.50 |
 | ⑤ 重规划检测 | 256 | 用户纠正时 | ✅ 纠错元认知 | ¥0.50 |
 | ⑥ 反思 | 256 | 会话结束时 | ✅ 反思元认知 | ¥0.50 |
-| ① 意图分类 | 128 | planner_enabled=True | ✅ 分类元认知 | ¥0.25 |
+| ① 意图分类 | 512 | planner_enabled=True | ✅ 分类元认知 | ¥1.00 |
 
 > 按 2026 年中期 DeepSeek 定价（pricing，¥1/1M input, ¥2/1M output），以上为输出 Token 的理论最大成本。实际消耗通常远低于 max_tokens 上限——分类结果通常 20-30 Token，规划 80-120 Token。
 
@@ -928,7 +928,7 @@ graph TD
 
 **第一层 — 基础对话**：仅对话生成（③），1 次 LLM 调用。这是所有 AI 聊天系统的最小成本基线。
 
-**第二层 — 当前 GlassCortex**：最少 2 次（对话生成 + 意图分类），最多 6 次（全部元认知调用触发）。元认知层平均增加 3-4 次额外 LLM 调用。每次调用不仅是 Token 成本——还有网络延迟。串行 API 调用的延迟累积可以超过对话生成本身的时间。部分元认知操作（ModelRouter 决策、PlanHistoryRetriever 检索、StepRecord 监控）为零 LLM 调用，不增加成本。
+**第二层 — 当前 GlassCortex**：最少 2 次（对话生成 + 意图分类），最多 6 次（全部元认知调用触发）。元认知层额外增加 1-5 次 LLM 调用（取决于哪些元认知开关开启、哪些触发条件满足）。每次调用不仅是 Token 成本——还有网络延迟。串行 API 调用的延迟累积可以超过对话生成本身的时间。部分元认知操作（ModelRouter 决策、PlanHistoryRetriever 检索、StepRecord 监控）为零 LLM 调用，不增加成本。
 
 **第三层 — 加上"回复前审查闸门"**：q8.3 讨论的 \`_self_check()\` 如果在每次回复前运行，就是第 7 次 LLM 调用。如果审查发现问题要求重写，第 8 次（重写）+ 可能第 9 次（再次审查）——这是一个可递归的成本结构。
 
@@ -938,11 +938,11 @@ graph TD
 
 | 机制 | 实现方式 | LLM 调用 | 代码位置 |
 |------|:------:|:------:|---------|
-| 冲突检测 | \`fact.py:319-337\` 比较 (s,r) 的 o 值 | 0 | \`fact.py\` |
-| 置信度过滤 | \`recall.py:87-88\` threshold 比较 | 0 | \`recall.py\` |
+| 冲突检测 | \`fact.py:324-352\` 比较 (s,r) 的 o 值 | 0 | \`fact.py\` |
+| 置信度过滤 | \`recall.py:96-99\` threshold 比较 | 0 | \`recall.py\` |
 | MMR 重排 | \`recall.py\` 内积计算 | 0 | \`recall.py\` |
 | 衰减引擎 | \`forget.py\` 指数衰减公式 | 0 | \`forget.py\` |
-| loss_detection 复查 | \`fact.py:182\` prompt 中追加指令 | 0（复用已有 LLM 调用） | \`fact.py\` |
+| loss_detection 复查 | \`fact.py:188\` prompt 中追加指令 | 0（复用已有 LLM 调用） | \`fact.py\` |
 
 这些"免费"的元认知层是务实的工程设计——在已有的 LLM 调用中嵌入元认知逻辑（loss_detection 在事实抽取的 system prompt 中追加一行），或在代码中做机械检查（冲突检测）。它们证明了一个原则：**不是所有元认知都必须花钱——能免费的就免费做，只有确实需要 LLM 判断的才额外调用。**
 
@@ -951,10 +951,10 @@ graph TD
 
 以下数据来自各模块的 \`max_tokens\` 设置和实际 API trace 的范围：
 
-**① 意图分类（intent.py:209）**
+**① 意图分类（intent.py:219）**
 
 \`\`\`python
-max_tokens=settings.planner_max_tokens,  # 128
+max_tokens=settings.planner_max_tokens,  # 512
 \`\`\`
 
 - System prompt 约 380 Token（5 类分类指令 + 格式说明）
@@ -963,7 +963,7 @@ max_tokens=settings.planner_max_tokens,  # 128
 - 输出：通常 20-30 Token（一行 JSON）
 - **每轮成本**：输入 ¥0.0005 + 输出 ¥0.00005 ≈ **¥0.00055**
 
-**④ 事实抽取（fact.py:212）**
+**④ 事实抽取（fact.py:218）**
 
 \`\`\`python
 max_tokens=settings.fact_extraction_max_tokens,  # 512
@@ -975,7 +975,7 @@ max_tokens=settings.fact_extraction_max_tokens,  # 512
 - 输出：通常 50-150 Token（3-5 条三元组）
 - **每轮成本**：输入 ¥0.0010 + 输出 ¥0.0002 ≈ **¥0.0012**
 
-**② 任务规划（plan.py:173）**
+**② 任务规划（plan.py:243）**
 
 \`\`\`python
 max_tokens=_PLAN_MAX_TOKENS,  # 256
@@ -987,7 +987,7 @@ max_tokens=_PLAN_MAX_TOKENS,  # 256
 - 输出：通常 80-120 Token（子任务 DAG JSON）
 - **每轮成本**：输入 ¥0.00075 + 输出 ¥0.0002 ≈ **¥0.00095**
 
-**⑥ 反思（reflection.py:183）**
+**⑥ 反思（reflection.py:249）**
 
 \`\`\`python
 max_tokens=_REFLECTION_MAX_TOKENS,  # 256
@@ -1047,7 +1047,7 @@ async def process_message(user_msg: str):
 | Anthropic 系统提示缓存 | 长 system prompt 被缓存，重复使用不重复计费 | 用缓存减少元认知指令的重复成本 |
 | 多 Agent 协作（AutoGen/CrewAI） | 每个 Agent 独立调用 LLM，审查 Agent 单独运行 | 元认知由独立 Agent 承担，成本线性增长 |
 | 投机解码（Speculative Decoding） | 用小模型草稿 → 大模型校验 | 审查由便宜模型完成，降低单位成本 |
-| GlassCortex | 元认知 5 层显式调用，串行执行，无并行优化 | 元认知层数 > 核心层，成本 > 核心层 |
+| GlassCortex | 元认知 5 层显式调用，串行执行，无并行优化 | 元认知 max_tokens 上限约为核心层的 44% |
 
 ### 六层元认知的 ROI 评估
 
@@ -1055,8 +1055,8 @@ async def process_message(user_msg: str):
 
 | | 💰 低成本（≤256 Token） | 💰💰 高成本（>256 Token） |
 |------|:------------------:|:------------------:|
-| **📈 高价值**<br>（直接影响回复质量） | ① 意图分类（128 Token）<br>决定后续所有处理方向 | ③ 对话生成（1024 Token）<br>核心产出，不可削减<br>④ 事实抽取（512 Token）<br>记忆持久化的唯一入口 |
-| **📉 低价值**<br>（间接影响/事后分析） | ② 任务规划（256 Token）<br>仅 plan_generation_enabled 时触发<br>⑤ 重规划检测（256 Token）<br>仅用户纠正时触发 | ⑥ 反思（256 Token）<br>会话结束后运行，不影响当前轮 |
+| **📈 高价值**<br>（直接影响回复质量） | — | ① 意图分类（512 Token）<br>决定后续所有处理方向<br>③ 对话生成（4096 Token）<br>核心产出，不可削减<br>④ 事实抽取（512 Token）<br>记忆持久化的唯一入口 |
+| **📉 低价值**<br>（间接影响/事后分析） | ② 任务规划（256 Token）<br>仅 plan_generation_enabled 时触发<br>⑤ 重规划检测（256 Token）<br>仅用户纠正时触发<br>⑥ 反思（256 Token）<br>会话结束后运行，不影响当前轮 | — |
 
 **优化路线**——按优先级排序：
 

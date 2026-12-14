@@ -1,6 +1,6 @@
 # 交接断点板（Handoff Board）
 
-> 最后更新: 2026-12-13 (Phase 66 Batch 173 Q2-2 ch7 对照修正已闭环)
+> 最后更新: 2026-12-14 (Phase 66 Batch 174 Q2-2 ch8 对照修正已闭环)
 > **规则**：每批 commit 前更新本文件「当前断点」段。新会话首条读本文件即知断点，**无需再记接头暗号**。
 > 快速查看：`make handoff` 打印当前断点段。`make check-docs` 基线会自动浮出 `🔖 当前断点` 行（SessionStart hook 每次重启都跑 → 重启即见，无需记暗号），并在断点板落后于需求日志时告警。
 
@@ -8,14 +8,15 @@
 
 ## 🔖 当前断点（下一步直接做这个）
 
-**Phase 66 Batch 173 — Q2-2 内容准确性 ch7 对照修正已闭环 ✅** — 1 内容文件（ch7.ts · 10 处修正）：q7.1 ApiTrace dataclass→BaseModel + 字段全错 + labLinks 多 description 字段 · q7.2 MemoryStore→RecallEngine + RecallItem 联合类型 · q7.5 OnionPanel 概念混淆 · q7.6 format_error_narrative 完全虚构（→ categorizeError + ErrorDisplay）。q7.7 MCP 工具调用核对零 stale。全部答案 stale、零实现 bug（ADR-003）。tsc 0 · eslint 0 · vitest 1865。
+**Phase 66 Batch 174 — Q2-2 内容准确性 ch8 对照修正已闭环 ✅** — 1 内容文件（ch8.ts · 123 处修正）：planner_max_tokens 128→512 + llm_max_tokens 1024→4096（bugfix 滞后）+ 模型 flash/pro 双模型 + 111 处行号漂移（config B81 重构系统性）。对抗审查补修 5 处残留。全部答案 stale、零实现 bug（ADR-003）。tsc 0 · eslint 0 · vitest 1865。含 L5 拉通（B173+B174）。
 
-**Q2-2 内容准确性** — ch6 + ch5 + ch7 已对照闭环，剩余 ch8→ch4→ch3→ch1→ch2 共 6 批。
+**Q2-2 内容准确性** — ch6 + ch5 + ch7 + ch8 已对照闭环，剩余 ch4→ch3→ch1→ch2 共 4 批（小章热身完成，进入大章攻坚）。
 
-**下一步**：B174 ch8（求助升级/置信度校准/能力边界等 7 问）。
+**下一步**：B175 ch4 Token 效率（10 问 · 溢出/分区/预算/成本）。
 
 ## 📌 上一步完成
 
+- **Phase 66 Batch 174** — Q2-2 内容准确性 ch8 对照修正。1 内容文件（ch8.ts · 123 处修正）：planner_max_tokens 128→512 + llm_max_tokens 1024→4096（bugfix 滞后）+ 模型双模型 + 111 处行号漂移 + 对抗审查补修 5 处。全部答案 stale、零实现 bug。tsc 0 · eslint 0 · vitest 1865。含 L5 拉通（B173+B174）。
 - **Phase 66 Batch 173** — Q2-2 内容准确性 ch7 对照修正。1 内容文件（ch7.ts · 10 处修正）：q7.1 ApiTrace dataclass→BaseModel + 字段全错 + labLinks 多 description · q7.2 MemoryStore→RecallEngine + RecallItem 联合类型 · q7.5 OnionPanel 概念混淆 · q7.6 format_error_narrative 完全虚构（→ categorizeError + ErrorDisplay）。q7.7 MCP 工具调用零 stale。全部答案 stale、零实现 bug。tsc 0 · eslint 0 · vitest 1865。
 - **Phase 66 Batch 172** — Q2-2 内容准确性 ch5 对照修正。1 内容文件（ch5.ts · 13 处修正）：q5.2 session_id/tier 系统性 stale + q5.1 truncated 恒空 + 行号漂移 3 处 + RecallItem 联合类型。全部答案 stale、零实现 bug。tsc 0 · eslint 0 · vitest 1865。含 L5 拉通（B171+B172）。
 - **Phase 66 Batch 171** — Q2-2 内容准确性 ch6 对照修正。1 内容文件（ch6.ts · 43 增 37 删）：4 🔴 事实错误修正（q6.1 同步链归属、q6.2/q6.5 衰减公式单位/字段/λ、q6.5 schema 缺字段、q6.1 TokenLedger 方法名）+ 行号漂移修正。全部答案 stale、零实现 bug。tsc 0 · eslint 0 · vitest 1865。
