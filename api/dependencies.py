@@ -55,6 +55,24 @@ def require_api_key(request: Request) -> None:
         raise HTTPException(status_code=401, detail="缺少或无效的 X-API-Key")
 
 
+def is_guest(request: Request) -> bool:
+    """判断请求是否为访客——认证已启用且未携带有效 ``X-API-Key``。
+
+    Fail-open 语义与 ``require_api_key`` 一致：``GLASSCORTEX_API_KEY`` 未设置
+    时返回 False（无访客概念，本地开发与现有测试全量持久化）。设置后，
+    未携带或携带错误 key → True（访客），``/chat`` 据此跳过 facts/episode 落库，
+    防污染共享画像 ``data/default/memory.db``。
+
+    Phase 73 Batch 3：访客不持久化的判定谓词（与 Batch 1 的认证门禁复用同一
+    env + 常量时间比较，不重复维护两套 key 语义）。
+    """
+    expected = os.environ.get("GLASSCORTEX_API_KEY", "")
+    if not expected:
+        return False
+    provided = request.headers.get("X-API-Key", "")
+    return not secrets.compare_digest(provided.encode("utf-8"), expected.encode("utf-8"))
+
+
 # 模块级单例以满足 B008 规范（默认参数不能含 Depends()）。
 # 必须在引用函数定义之后声明。
 EnginesDep = Depends(get_engines)

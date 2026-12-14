@@ -10,10 +10,10 @@ import logging
 from collections.abc import Generator
 from typing import Any, cast
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from starlette.responses import StreamingResponse
 
-from api.dependencies import EnginesDep, RateLimitDep
+from api.dependencies import EnginesDep, RateLimitDep, is_guest
 from api.schemas import (
     ApiTrace,
     ChatError,
@@ -52,6 +52,7 @@ def _route_recall_item(item: dict[str, object]) -> RecallItem:
 )
 def chat(
     body: ChatRequest,
+    request: Request,
     engines: Any = EnginesDep,
 ) -> ChatResponse | StreamingResponse:
     """发送用户消息并获取 AI 回复。
@@ -60,8 +61,12 @@ def chat(
     1. 意图分类（Planner）
     2. 语义记忆召回（RecallEngine）
     3. LLM 生成 + 事实抽取 + 记忆存储（ChatEngine）
+
+    访客（认证启用且无有效 ``X-API-Key``）只走纯生成，跳过事实抽取与
+    情节落库，防污染共享画像（Phase 73 Batch 3）。
     """
     store, idx, recall, _forget, chat_engine, _ledger, planner = engines
+    guest = is_guest(request)
 
     # ── 步骤 0：语义响应缓存检查（Phase 62）──
     from src.config import settings as _cfg
@@ -324,14 +329,18 @@ def chat(
                     yield f"event: token\ndata: {token_payload}\n\n"
                 elif evt_type == "done":
                     response_text = str(event.get("response_text", ""))
-                    # 存储回复（<50ms，不阻塞流感知）
-                    try:
-                        eid = chat_engine.store_response(
-                            response_text,
-                            session_id=body.session_id or None,
-                        )
-                    except Exception:
-                        eid = -1  # 存储失败不阻断流
+                    # 访客不持久化——跳过情节落库（流式路径本就不抽事实）
+                    if guest:
+                        eid = -1
+                    else:
+                        # 存储回复（<50ms，不阻塞流感知）
+                        try:
+                            eid = chat_engine.store_response(
+                                response_text,
+                                session_id=body.session_id or None,
+                            )
+                        except Exception:
+                            eid = -1  # 存储失败不阻断流
 
                     # 组装完整 done payload
                     done_payload: dict[str, object] = {
@@ -383,26 +392,41 @@ def chat(
         )
 
     try:
-        # 降级门控：事实抽取是否跳过
-        from src.context.budget import should_skip_step as _gate_step  # noqa: PLC0415
+        if guest:
+            # 访客不持久化——纯生成回复，不写 episode/fact/trace（Phase 73 Batch 3）
+            response_text, context_meta, api_trace = chat_engine.generate(
+                user_input=body.user_input,
+                recalled=recalled,
+                context_window_size=body.context_window_size,
+                context_overflow_strategy=body.context_overflow_strategy,
+                model=selected_model,
+                temperature=body.temperature,
+                max_tokens=body.max_tokens,
+                two_stage=False,
+                doc_chunks=doc_chunks,
+            )
+            episode_id = -1
+        else:
+            # 降级门控：事实抽取是否跳过
+            from src.context.budget import should_skip_step as _gate_step  # noqa: PLC0415
 
-        _skip_fact = (
-            _gate_step("fact_extraction", degradation_plan)
-            if degradation_plan is not None
-            else False
-        )
-        response_text, episode_id, context_meta, api_trace = chat_engine.generate_and_store(
-            user_input=body.user_input,
-            recalled=recalled,
-            context_window_size=body.context_window_size,
-            context_overflow_strategy=body.context_overflow_strategy,
-            model=selected_model,
-            temperature=body.temperature,
-            max_tokens=body.max_tokens,
-            skip_fact_extraction=_skip_fact,
-            session_id=body.session_id or None,
-            doc_chunks=doc_chunks,
-        )
+            _skip_fact = (
+                _gate_step("fact_extraction", degradation_plan)
+                if degradation_plan is not None
+                else False
+            )
+            response_text, episode_id, context_meta, api_trace = chat_engine.generate_and_store(
+                user_input=body.user_input,
+                recalled=recalled,
+                context_window_size=body.context_window_size,
+                context_overflow_strategy=body.context_overflow_strategy,
+                model=selected_model,
+                temperature=body.temperature,
+                max_tokens=body.max_tokens,
+                skip_fact_extraction=_skip_fact,
+                session_id=body.session_id or None,
+                doc_chunks=doc_chunks,
+            )
     except Exception as exc:
         raise HTTPException(
             status_code=503,
@@ -510,7 +534,13 @@ def chat(
 
     # ── 步骤 4.5：Plan 持久化（若开关开启）──
     # settings 已在上方 Token breakdown 段导入，此处复用同一引用
-    if plan_result is not None and settings.plan_storage_enabled and plan_result.subtasks:
+    # 访客不持久化——plan 落库同样跳过，防访客 user_msg 污染 memory.db
+    if (
+        not guest
+        and plan_result is not None
+        and settings.plan_storage_enabled
+        and plan_result.subtasks
+    ):
         try:
             plan_run_id = store.insert_plan(
                 session_id=body.session_id or "default",

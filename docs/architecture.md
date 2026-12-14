@@ -528,6 +528,9 @@
 | 审查修复 C（🟡 打磨） | ✅ 完成 | 2026-12-13 | `_bounded_int` 夹取测试 + `documents_count`→`doc_chunks_count` 命名 + 「五端点」→「六端点」文档修正 — Phase 1000 Batch 164 |
 | Issue ID 冻结 + 工程规则 19/20/21 | ✅ 完成 | 2026-12-13 | master-backlog Issue ID 冻结（I-100~I-123 去编号）+ CLAUDE.md 工程规则 19/20/21 三条流程防呆落地 — Phase 1000 Batch 165 |
 | learn 正课 file:line 锚点全量 sweep | ✅ 完成 | 2026-12-13 | 45 处锚点修正（markdown 链接 25 + 裸/范围引用 19 + TokenLedger call_point 事实修正）覆盖 ch1/ch2/ch5/ch6/ch7/ch8 — Phase 1000 Batch 166 |
+| API — X-API-Key 认证 | ✅ 完成 | 2026-12-14 | `api/dependencies.py` `require_api_key` + `ApiKeyDep`（fail-open + `secrets.compare_digest` 常量时间比较）· 6 router 11 处管理/写端点加 `dependencies=[ApiKeyDep]`（documents/memory/session/profiles/traces/admin）· `.env.example` 加认证段 — Phase 73 Batch 1 |
+| API — LLM 端点限流 | ✅ 完成 | 2026-12-14 | `api/rate_limit.py` `require_rate_limit`（内存滑动窗口 + 按 IP + `threading.Lock` + fail-open）· 3 router 6 端点加 `dependencies=[RateLimitDep]`（/chat · /documents/ask · /planner classify/generate-plan/detect-replan/reflect）· `.env.example` 加 `RATE_LIMIT_RPM` — Phase 73 Batch 2 |
+| API — 访客 /chat 不持久化 | ✅ 完成 | 2026-12-14 | `api/dependencies.py` `is_guest()`（认证启用且无有效 key → True，复用 `GLASSCORTEX_API_KEY` + `secrets.compare_digest`）· `api/routers/chat.py` 访客非流式走 `generate()`（纯生成，跳过 episode/fact/trace）、流式跳过 `store_response`、plan 落库加 `not guest` 门 · `.env.example` 补访客语义 — Phase 73 Batch 3 |
 
 ## 架构决策记录
 
