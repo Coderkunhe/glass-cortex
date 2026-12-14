@@ -15,7 +15,7 @@ export const CH3_ANSWERS: Answer[] = [
 
 人类服务员一瞬间就判断出来了。但对 AI 来说，这五句话的区别决定了整个后续管线的走向——是调用知识库检索（retrieval）（提问）、调用工具执行（指令）、开启长链推理（探索）、寒暄回应（闲聊）、还是回到上一条补充细节（澄清）。如果第一步就判断错了，后面再精密的机制都是在错误的轨道上跑步。
 
-> **关键洞察**：GlassCortex 将对话意图分为 5 类：**提问 / 指令 / 探索 / 闲聊 / 澄清**。边界并非总是清晰——「你能帮我写邮件吗」既是提问（能不能）也是指令（写邮件）。分类原则是「按主导意图归类」。详见 \`src/planner.py\`。
+> **关键洞察**：GlassCortex 将对话意图分为 5 类：**提问 / 指令 / 探索 / 闲聊 / 澄清**。边界并非总是清晰——「你能帮我写邮件吗」既是提问（能不能）也是指令（写邮件）。分类原则是「按主导意图归类」。详见 \`src/planner/intent.py\`。
 
 意图识别有三种主流技术路线，从简陋到智能，各有各的用武之地：
 
@@ -37,14 +37,14 @@ export const CH3_ANSWERS: Answer[] = [
 
 ### 路线三：LLM 分类（当前最优解）
 
-**把定义好的意图体系写成 prompt，让 LLM 自己判断。** 这就是 GlassCortex 的做法——在 \`src/planner.py\` 中，\`PlannerEngine._classify_via_api()\` 方法将一个精心设计的系统提示词发给 DeepSeek，提示词中列出了 5 种意图的定义、示例和边界说明。LLM 返回一个 JSON：\`{"category":"提问","confidence":0.95,"rationale":"用户询问事实性知识"}\`。
+**把定义好的意图体系写成 prompt，让 LLM 自己判断。** 这就是 GlassCortex 的做法——在 \`src/planner/intent.py\` 中，\`PlannerEngine._classify_via_api()\` 方法将一个精心设计的系统提示词发给 DeepSeek，提示词中列出了 5 种意图的定义、示例和边界说明。LLM 返回一个 JSON：\`{"category":"提问","confidence":0.95,"rationale":"用户询问事实性知识"}\`。
 
 - **优点**：最灵活。意图体系变了？改 prompt 就行，不需要重新标注数据。能处理复杂的、模棱两可的消息——LLM 对自然语言的理解远强于任何浅层分类器。还能同时给出置信度和判断依据（rationale），这对透明化至关重要——用户点击意图标签可以看到「AI 为什么觉得我在提问」。
 - **缺点**：贵——每次意图识别都是一次 LLM API 调用，消耗 Token。慢——网络往返 + 模型推理，延迟通常在 200-800ms。**而且 LLM 自己也会出错**——prompt 里写的 5 类它可能输出第 6 类，JSON 格式可能不合法，confidence 可能乱填。
 
 ### GlassCortex 的设计：LLM 分类 + 三层容错
 
-解决 LLM 输出不稳定的工程方案——在 \`src/planner.py\` 中，\`_parse_intent()\` 实现了三层递进容错解析：
+解决 LLM 输出不稳定的工程方案——在 \`src/planner/intent.py\` 中，\`_parse_intent()\` 实现了三层递进容错解析：
 
 > **防护**：**第一层：标准 JSON 解析** — \`json.loads(raw)\`，直接拿到 category/confidence/rationale。约 85% 的情况走这条路。
 
@@ -98,7 +98,7 @@ classify_intent(user_msg)           # 公开入口
 _classify_via_api(user_msg)         # LLM 调用
   │
   ├─ system_prompt = 5类定义 + 示例 + JSON格式
-  ├─ 调用 DeepSeek API (max_tokens=50, temperature=0)
+  ├─ 调用 DeepSeek API (max_tokens=512, temperature=0.1)
   ├─ TokenLedger 记录消耗
   │
   ▼
@@ -119,7 +119,7 @@ IntentResult(category, confidence, rationale)  # frozen dataclass
 | 准确率（常见表达） | 低（覆盖面窄） | 中-高（训练数据内） | 高 |
 | 准确率（罕见表达） | 极低 | 低（OOD 盲区） | 中-高 |
 | 延迟 | <1ms | 1-10ms | 200-800ms |
-| 单次成本 | 零 | 零（推理时） | ~0.1-0.5 Token（分类专用） |
+| 单次成本 | 零 | 零（推理时） | ~200-500 Token（分类专用） |
 | 维护成本 | 高（规则爆炸） | 中（重新标注） | 低（改 prompt） |
 | 可解释性 | 最高（匹配到哪个词） | 低（黑盒） | 高（LLM 输出 rationale） |
 | 意图体系演化 | 改规则，容易出错 | 重新标注+训练 | 改 prompt 即可 |
@@ -310,7 +310,7 @@ Frontend ProcessDrawer 中的 IntentResultCard 渲染这三个字段。
 | Planner 已禁用 | 配置关闭 | \`classify_intent()\` 首先检查 \`settings.planner_enabled\`，返回空结果 |
 
 > 置信度：0.85`,
-    l2: `以下是 GlassCortex 意图分类的具体实现——从 Prompt 构造到 API 调用再到三层容错解析。整个流程在 \`src/planner/intent.py\` 中，约 200 行代码实现了完整的高可靠意图分类管线。
+    l2: `以下是 GlassCortex 意图分类的具体实现——从 Prompt 构造到 API 调用再到三层容错解析。整个流程在 \`src/planner/intent.py\` 中，约 290 行代码实现了完整的高可靠意图分类管线。
 
 ### 1. 数据结构：IntentResult
 
@@ -519,7 +519,7 @@ if self._ledger is not None and response.usage is not None:
 
 意图识别通常只需要 200-500 Tokens（system prompt ~150 Tokens + user message + 响应），但一次对话可能调用多次（重规划/反思）。TokenLedger 按阶段分类统计，确保在 Token 透明化面板中可以看到"planner"阶段的累计消耗。
 
-> 注：以上代码节选自 \`src/planner/intent.py\`，为简化移除了类型注释和部分日志细节。完整实现约 200 行。`,
+> 注：以上代码节选自 \`src/planner/intent.py\`，为简化移除了类型注释和部分日志细节。完整实现约 290 行。`,
     l3: `### 1. 当前局限
 
 **置信度校准问题**：LLM 自评的 confidence 不是经过校准的概率——你今天问它可能输出 0.85，明天问同样的话可能输出 0.92。这种波动不是 bug，而是 LLM 输出层的随机性。学术界研究（尤其是 alignment 和 RLHF 相关论文）反复确认了这一点：**语言模型的自评置信度整体偏高，且分布不均**——简单任务 0.99，难的任务可能也是 0.99。
@@ -622,7 +622,7 @@ LLM API 超时、网络断开、认证失败。\`_classify_via_api()\` 抛异常
 #### classify_intent — 顶层入口，try/except 兜底一切
 
 \`\`\`python
-# src/planner/intent.py:159-171
+# src/planner/intent.py:169-181
 def classify_intent(self, user_msg: str) -> tuple[IntentResult, dict[str, object]]:
     if not settings.planner_enabled:
         return IntentResult("提问", 0.0, "Planner 已禁用"), {}
@@ -644,7 +644,7 @@ def classify_intent(self, user_msg: str) -> tuple[IntentResult, dict[str, object
 #### _parse_intent — 三层容错解析
 
 \`\`\`python
-# src/planner/intent.py:232-281
+# src/planner/intent.py:241-291
 @staticmethod
 def _parse_intent(raw: str) -> tuple[IntentResult, str | None]:
     # 第一层：strict JSON parse
@@ -683,7 +683,7 @@ def _parse_intent(raw: str) -> tuple[IntentResult, str | None]:
 #### 兜底常量
 
 \`\`\`python
-# src/planner/intent.py:32-36
+# src/planner/intent.py:34-37
 _FALLBACK_CONFIDENCE = 0.3
 _DEFAULT_CONFIDENCE = 0.5
 _CONFIDENCE_MIN = 0.0
@@ -806,7 +806,7 @@ graph TD
 |------|---------|------------|----------|
 | 灵活度 | 极低（仅覆盖预定义模板） | 中（方法库内可组合） | 高（任意需求可尝试分解） |
 | 延迟 | <1ms | 1-50ms（方法匹配+递归分解） | 500-1500ms（API 调用） |
-| 单次成本 | 零 | 零（推理时） | ~0.3-1 Token（规划专用 prompt） |
+| 单次成本 | 零 | 零（推理时） | ~300-550 Token（规划专用 prompt） |
 | 可验证性 | 最高（模板逻辑透明） | 高（分解路径可审计） | 中（需依赖 JSON schema + 回退解析） |
 | 维护成本 | 高（模板数量爆炸） | 高（方法库冷启动+迁移） | 低（改 prompt 即可） |
 | 适合场景 | 固定流程、垂直领域 | 领域知识丰富、需审计 | 开放域、灵活多变 |
@@ -853,7 +853,7 @@ LLM 有时会"过度分解"——把一个简单任务拆成 15 步，每一步�
 
 **2. temperature = 0.2（\`_PLAN_TEMPERATURE\`）**
 
-比意图分类（temperature=0）略高——意图分类需要确定性（同一句话总是同一意图），但任务分解需要适度的多样性（同一句话可以用不同角度分解）。0.2 是经验值：既保证分解质量稳定，又允许 LLM 在子任务粒度上有轻微变化。
+比意图分类（temperature=0.1）略高——意图分类需要确定性（同一句话总是同一意图），但任务分解需要适度的多样性（同一句话可以用不同角度分解）。0.2 是经验值：既保证分解质量稳定，又允许 LLM 在子任务粒度上有轻微变化。
 
 **3. depends_on → dag_edges 自动推导**
 
@@ -1097,8 +1097,8 @@ def _parse_plan(raw: str) -> tuple[PlanResult, str | None]:
 | 维度 | L1 意图分类 (PlannerEngine) | L2 任务规划 (PlanGenerator) |
 |------|--------------------------|---------------------------|
 | 输入 | user_msg | user_msg + intent_category |
-| LLM max_tokens | 50 | 256 |
-| LLM temperature | 0 | 0.2 |
+| LLM max_tokens | 512 | 256 |
+| LLM temperature | 0.1 | 0.2 |
 | 输出 | category + confidence + rationale | subtasks[] + dag_edges[] + rationale + confidence |
 | 解析策略 | 三层：JSON→块提取→正则兜底 | 三层：JSON→块提取→**空计划兜底** |
 | 兜底行为 | 返回默认"提问" (confidence=0.3) | 返回空 PlanResult（不给假计划） |
@@ -1219,7 +1219,7 @@ GlassCortex 的任务拆解引擎是 \`PlanGenerator.generate_plan()\`——把�
 #### generate_plan — 规划入口
 
 \`\`\`python
-# src/planner/plan.py:109-132
+# src/planner/plan.py:115-143
 def generate_plan(
     self, user_msg: str, intent_category: str = "提问"
 ) -> tuple[PlanResult, dict[str, object]]:
@@ -1237,7 +1237,7 @@ def generate_plan(
 #### _generate_via_api — LLM 调用 + Prompt 构造
 
 \`\`\`python
-# src/planner/plan.py:136-191
+# src/planner/plan.py:202-261
 def _generate_via_api(
     self, user_msg: str, intent_category: str
 ) -> tuple[PlanResult, dict[str, object]]:
@@ -1264,7 +1264,7 @@ def _generate_via_api(
 #### _parse_plan — 三阶回退解析 + 截断
 
 \`\`\`python
-# src/planner/plan.py:196-230
+# src/planner/plan.py:265-343
 @staticmethod
 def _parse_plan(raw: str) -> tuple[PlanResult, str | None]:
     # 层级1：严格 JSON 解析 + 类型校验 + ≤8 截断
@@ -1296,7 +1296,7 @@ def _parse_plan(raw: str) -> tuple[PlanResult, str | None]:
 #### PlanResult — 数据类
 
 \`\`\`python
-# src/planner/plan.py:37-52
+# src/planner/plan.py:41-55
 @dataclass(frozen=True)
 class PlanResult:
     subtasks: list[dict[str, object]] = field(default_factory=list)
@@ -1308,7 +1308,7 @@ class PlanResult:
 #### 魔数常量
 
 \`\`\`python
-# src/planner/plan.py:32-34
+# src/planner/plan.py:36-38
 _MAX_SUBTASKS = 8       # 子任务硬上限
 _PLAN_MAX_TOKENS = 256  # LLM 响应长度
 _PLAN_TEMPERATURE = 0.2 # 略高温度，鼓励多样化分解
@@ -1397,7 +1397,7 @@ GlassCortex 架构中规划层和工具层是两个独立的关注点：
 #### PlanResult — 无 tool 字段
 
 \`\`\`python
-# src/planner/plan.py:37-52
+# src/planner/plan.py:41-55
 @dataclass(frozen=True)
 class PlanResult:
     subtasks: list[dict[str, object]] = field(default_factory=list)
@@ -1413,7 +1413,7 @@ subtask 字典只有三个字段：\`id\`、\`description\`、\`depends_on\`。�
 #### generate_plan — prompt 不含工具说明
 
 \`\`\`python
-# src/planner/plan.py:140-156
+# src/planner/plan.py:209-225
 system_prompt = (
     "你是一个任务规划器。将用户的消息分解为可执行的子任务，"
     "并标注子任务之间的依赖关系。\\n"
@@ -1549,7 +1549,7 @@ GlassCortex 的规划管线中没有专门的「执行前计划验证」步骤�
 #### _parse_plan — 唯一的结构校验
 
 \`\`\`python
-# src/planner/plan.py:196-230
+# src/planner/plan.py:265-343
 @staticmethod
 def _parse_plan(raw: str) -> tuple[PlanResult, str | None]:
     # 层级 1：严格 JSON 解析 + 类型校验 + ≤8 截断
@@ -1583,7 +1583,7 @@ def _parse_plan(raw: str) -> tuple[PlanResult, str | None]:
 #### _derive_dag_edges — 依赖有效性校验
 
 \`\`\`python
-# src/planner/plan.py:54-69
+# src/planner/plan.py:58-73
 def _derive_dag_edges(subtasks: list[dict[str, object]]) -> list[tuple[str, str]]:
     task_ids = {t["id"] for t in subtasks if "id" in t}
     edges: list[tuple[str, str]] = []
@@ -1799,7 +1799,7 @@ def _generate_diff_summary(original, revised) -> str:
 |------|:---|:---|
 | 触发时机 | 用户消息 → 意图分类后 | 用户修正消息 → 检测到漂移后 |
 | 输入 | 用户消息 + 意图类别 | 原始计划 + 原始消息 + 修正消息 |
-| LLM 调用 | 1 次（temperature=0, 256 Tokens） | 1 次（temperature=0, 256 Tokens） |
+| LLM 调用 | 1 次（temperature=0.2, 256 Tokens） | 1 次（temperature=0, 256 Tokens） |
 | 解析策略 | 三阶回退（JSON→块→兜底空计划） | 三阶回退（JSON→块→兜底无漂移） |
 | 兜底行为 | 返回空 PlanResult | 返回 drift_detected=False |
 | 输出类型 | PlanResult | ReplanResult（含 diff_summary） |
@@ -1892,7 +1892,7 @@ def _generate_diff_summary(original, revised) -> str:
 当前代码中，PlanResult 是单层置信度——整个计划一个 confidence 值，从 LLM 返回：
 
 \`\`\`python
-# src/planner/plan.py:37-51
+# src/planner/plan.py:41-55
 @dataclass(frozen=True)
 class PlanResult:
     subtasks: list[dict[str, object]] = field(default_factory=list)
@@ -1924,7 +1924,7 @@ class Subtask:
 ReplanDetector 检测到意图漂移时，\`drift_detected = True\` 也是一个隐式的"交回用户"信号——如果系统不确定修正方向：
 
 \`\`\`python
-# src/planner/replan.py:37-55
+# src/planner/replan.py:84-102
 @dataclass(frozen=True)
 class ReplanResult:
     drift_detected: bool = False
@@ -1993,7 +1993,7 @@ class ReplanResult:
 \`PlanResult.subtasks\` 中每个子任务对象的 schema，由 prompt 和解析器共同约束：
 
 \`\`\`python
-# src/planner/plan.py:209-227 — 解析器的隐式 schema 校验
+# src/planner/plan.py:280-293 — 解析器的隐式 schema 校验
 for t in subtasks_raw[:_MAX_SUBTASKS]:
     if isinstance(t, dict) and "id" in t and "description" in t:
         subtasks.append({
@@ -2015,7 +2015,7 @@ for t in subtasks_raw[:_MAX_SUBTASKS]:
 \`_derive_dag_edges()\` 负责把 depends_on 转化为机器可渲染的有向边：
 
 \`\`\`python
-# src/planner/plan.py:54-69
+# src/planner/plan.py:58-73
 def _derive_dag_edges(subtasks: list[dict[str, object]]) -> list[tuple[str, str]]:
     task_ids = {t["id"] for t in subtasks if "id" in t}
     edges: list[tuple[str, str]] = []
@@ -2082,7 +2082,7 @@ DAG 可视化的流程图
     priority: "P3",
     confidence: { l0: 0.92, l1: 0.90, l2: 0.88, l3: 0.78 },
     overallConfidence: 0.78,
-    l0: `记忆和规划是一条双向路：记忆给规划提供经验素材（"上次这么做失败了"），规划执行的结果回写记忆（"这次这么做成功了，记下来"）。GlassCortex 中 PlanGenerator 通过 embed_fn 从 MemoryStore 检索历史相关记忆来辅助规划，ReflectionEngine 把反思结果（plan_quality_score + 改进建议）写回记忆存档——形成了一个"规划→执行→反思→存档→指导下次规划"的闭环。
+    l0: `记忆和规划是一条双向路：记忆给规划提供经验素材（"上次这么做失败了"），规划执行的结果回写记忆（"这次这么做成功了，记下来"）。GlassCortex 中 \`PlanHistoryRetriever\`（Phase 60）从历史 PlanRun 检索相似计划（实体提取 + Jaccard 相似度），将其成功/失败模式注入 PlanGenerator 的 \`plan_history\` 参数来辅助规划，ReflectionEngine 把反思结果（plan_quality_score + 改进建议）写回 \`reflection_insights\` 表——形成了一个"规划→执行→反思→存档→指导下次规划"的闭环。
 
 > 🟢 置信度: 0.92`,
     l1: `老司机开车不需要每次都从头看导航——他记得"晚高峰那条路堵了半小时"，所以这次换一条。这不是直觉，这是记忆在指导规划决策。反过来，"我上次换了这条小路，结果绕了更远"——这个新经验又写回记忆，下次就不选了。
@@ -2091,7 +2091,7 @@ AI 规划系统也应该这样运转，而不是每次用户开口都从零开�
 
 **记忆→规划：历史给出参考**
 
-当 \`PlanGenerator.generate_plan()\` 被调用时，它不只是看用户当前这条消息——它通过构造注入的 \`embed_fn\` 检索 \`MemoryStore\` 中与当前请求语义相似的历史记录。这些历史记录可能包含：
+当 \`PlanGenerator.generate_plan()\` 被调用时，它通过 \`plan_history\` 参数接收 \`PlanHistoryRetriever\` 检索到的历史计划（实体提取 + Jaccard 相似度，非语义嵌入）。这些历史记录可能包含：
 
 - 用户之前提过类似问题，系统当时规划了什么方案
 - 上次类似方案的用户反馈（满意还是不满意）
@@ -2103,7 +2103,7 @@ AI 规划系统也应该这样运转，而不是每次用户开口都从零开�
 
 这是 ReflectionEngine 做的事。每次会话结束后：
 
-\`reflection_result.plan_quality_score\` 是对本次规划质量的评分（0.4 来源于意图-计划匹配度，0.35 来源于执行完成度，0.25 来源于用户满意度）。这个评分 + ReflectionResult 中的改进建议，被写回记忆系统。
+\`reflection_result.plan_quality_score\` 是 LLM 直接输出的规划质量评分（0-1 浮点，无加权分解）。这个评分 + ReflectionResult 中的改进建议，仅用于前端展示，不写回记忆系统——真正持久化的是 \`extract_meta_knowledge()\`/\`distill_plan_template()\` 提取的元知识洞察（写 \`reflection_insights\` 表）。
 
 下一次类似的请求检索记忆时，就会看到"上次这种任务的计划质量评分是 0.75——中等偏上，但用户对步骤 3 不太满意"。PlanGenerator 可以通过这些历史信号微调自己的分解策略。
 
@@ -2111,26 +2111,26 @@ AI 规划系统也应该这样运转，而不是每次用户开口都从零开�
 
 理想很丰满，现实有两个缺口：
 
-1. **PlanGenerator 目前没有主动读取记忆来辅助规划**。\`generate_plan()\` 的签名是 \`(user_msg, intent_category)\`——它接收你的消息和意图类型，但不接收记忆检索结果。构造注入的 \`MemoryStore\` 和 \`IndexManager\` 在那里，但 generate_plan 内部没有调用它们。
-2. **ReflectionEngine 写记忆后，触发机制是手动的**——它不是你每次对话自动运行的。需要有人在管线中主动调用 \`reflect_on_session()\`。
+1. **PlanGenerator 的记忆接入是半通路**。\`generate_plan()\` 的签名已含 \`plan_history\` 参数（Phase 60 交付），\`_build_history_enriched_prompt()\` 会把成功模板/失败模式注入 prompt——但接线不一致：/chat 管线已传 \`plan_history\`（受 \`plan_history_enabled\` 门控，默认 False 不生效），\`/planner/generate-plan\` 独立端点则完全未传。所以记忆引导规划默认不生效。
+2. **ReflectionEngine 的元知识提取触发是手动的**——\`reflect()\`/\`extract_meta_knowledge()\`/\`distill_plan_template()\` 不是每次对话自动运行的，需要管线中主动调用。
 
 所以"双向"作为架构理念存在，但在代码层面还是一条半通路。
 
 > 📌 **交叉引用**：MemoryStore 的检索接口详见 [q2.8 记忆检索]；ReflectionEngine 的评分构成详见 [q3.15 作者模型]。
 
 > 🟢 置信度: 0.90`,
-    l2: `### PlanGenerator 的记忆接入点 — 已注入但未使用
+    l2: `### PlanGenerator 的记忆接入点 — plan_history 参数已接，但生产未全通
 
-构造注入给了 PlanGenerator 访问 MemoryStore 的能力，但 \`generate_plan()\` 内部没有调用它：
+\`generate_plan()\` 已含 \`plan_history\` 参数（Phase 60 交付），\`_build_history_enriched_prompt()\` 会把 PlanHistoryRetriever 检索到的成功模板/失败模式注入 prompt：
 
 \`\`\`python
-# src/planner/plan.py:72-91
+# src/planner/plan.py:85-95 — 构造注入（embed_fn 为预留，检索不经过它）
 class PlanGenerator:
     def __init__(
         self,
-        store: MemoryStore,     # 已注入！
-        index: IndexManager,    # 已注入！
-        embed_fn: Callable[[str], np.ndarray],  # 已注入！
+        store: MemoryStore,
+        index: IndexManager,
+        embed_fn: Callable[[str], np.ndarray],
     ) -> None:
         self._store = store
         self._index = index
@@ -2138,32 +2138,32 @@ class PlanGenerator:
         ...
 
     def generate_plan(
-        self, user_msg: str, intent_category: str = "提问"
+        self, user_msg: str, intent_category: str = "提问",
+        plan_history: PlanHistoryResult | None = None,
     ) -> tuple[PlanResult, dict[str, object]]:
-        # ⚠️ 没有 self._store.recall() 调用
-        # ⚠️ 没有 self._index.search() 调用
-        # prompt 只包含用户消息和意图类别，不包含记忆上下文
+        # plan_history 由 PlanHistoryRetriever（实体提取 + Jaccard）检索，
+        # _build_history_enriched_prompt() 注入成功模板/失败模式
         ...
 \`\`\`
 
-要激活这条通路，\`generate_plan()\` 应该在构建 prompt 前先从记忆系统检索与 \`user_msg\` 语义相似的历史记录，并将相关的反思记录、历史计划质量评分注入 prompt。这是一个明确的"未来改进"标记。
+记忆检索由 \`PlanHistoryRetriever.retrieve()\` 完成（正则实体提取 + Jaccard 相似度，非 embed_fn 语义嵌入），而非 PlanGenerator 直接读 MemoryStore。缺的是接线一致性——/chat 管线已传 \`plan_history\`（受 \`plan_history_enabled\` 门控，默认 False），\`/planner/generate-plan\` 独立端点未传。
 
 ### ReflectionEngine 的回写机制
 
-ReflectionEngine 的反思结果通过 \`_store.save()\` 写回记忆系统，但写的是反思文本而非规划相关的结构化数据：
+ReflectionEngine 的元知识/蒸馏结果通过 \`_store.upsert_reflection_insight()\` 写回 \`reflection_insights\` 表，但基础的 \`reflect()\` 反思结果不持久化——它只是返回给前端展示：
 
 \`\`\`python
-# src/planner/reflection.py 中的回写逻辑（简化）
-self._store.save({
-    "type": "reflection",
-    "session_id": session_id,
-    "plan_quality_score": result.plan_quality_score,
-    "improvements": result.improvement_suggestions,
-    "raw_reflection": result.reflections,
-})
+# src/planner/reflection.py 中的回写逻辑（extract_meta_knowledge / distill_plan_template）
+self._store.upsert_reflection_insight(
+    insight_type=str(ind.get("insight_type", "")),
+    title=str(ind.get("title", "")),
+    description=str(ind.get("description", "")),
+    source_plan_ids=source_ids,
+    confidence=cast(float, ind.get("confidence", 0.5)),
+)
 \`\`\`
 
-这些记录在 \`MemoryStore\` 中用 \`type = "reflection"\` 标记。当你下次检索记忆时，它们会被当做普通记忆记录返回——但 \`PlanGenerator\` 既然不读取记忆，它们就处于"存了但没人用"的状态。
+这些洞察用 \`insight_type\`（failure_pattern / improvement_pattern / best_practice）标记，存于 \`reflection_insights\` 表。它们不进入普通记忆召回管线，而是作为跨计划的元知识沉淀——当前由 \`extract_meta_knowledge()\` / \`distill_plan_template()\` 触发，但生产管线未自动调用。
 
 ### 对比：ChatEngine 的记忆消费
 
@@ -2238,7 +2238,7 @@ AI 对话中的打断本质上是一样的。用户前一句还在问技术方�
 \`PlanGenerator.generate_plan()\` 本身有两种降级状态，虽然不是"中断恢复"，但展示了系统在非正常状态下的行为：
 
 \`\`\`python
-# src/planner/plan.py:109-132
+# src/planner/plan.py:115-143
 def generate_plan(
     self, user_msg: str, intent_category: str = "提问"
 ) -> tuple[PlanResult, dict[str, object]]:
@@ -2349,7 +2349,7 @@ AI 规划面临同样的选择。用户的行为往往不是"你说的都不对"
 \`PlanResult\` 是 frozen dataclass——创建后不可修改：
 
 \`\`\`python
-# src/planner/plan.py:37-51
+# src/planner/plan.py:41-55
 @dataclass(frozen=True)
 class PlanResult:
     subtasks: list[dict[str, object]] = field(default_factory=list)
@@ -2470,15 +2470,9 @@ PlanGenerator 目前的 confidence 输出是一个整体值（0-1），但这是
 
 任务 4 的 confidence = 0.00 会触发"能力缺口检测"——要么降级（改成"生成后提示用户手动发送"），要么标记为"需人工介入"。
 
-### 计划质量评分的构成
+### 计划质量评分的来源
 
-ReflectionEngine 的 \`plan_quality_score\` 不是拍脑袋给的——它由三个信号加权得出：
-
-| 信号 | 权重 | 来源 |
-|------|:----:|------|
-| 意图-计划匹配度 | 0.4 | L1 意图类别 vs 计划粒度是否合理 |
-| 执行完成度 | 0.35 | 计划的子任务中有多少在对话中实际执行了 |
-| 用户满意度 | 0.25 | 对话摘要中的情感信号（正面/负面/中性词汇比例） |
+ReflectionEngine 的 \`plan_quality_score\` 是 LLM 在反思 prompt 中直接输出的单个 0-1 浮点（"结合执行结果，重新评定该计划的质量"）——没有加权分解，也没有独立的评分模型。它代表 LLM 对"这个计划好/坏"的整体自评。
 
 这个评分持续记录后，就能形成"规划-执行-反思"的反馈回路：如果某个意图类型（如"指令"类）的计划质量评分持续偏低，说明系统在这个领域的作者模型偏差大，需要调整 PlanGenerator 的 prompt 或约束。
 
@@ -2687,7 +2681,7 @@ CREATE TABLE plan_subtasks (
 ### Store 方法层
 
 \`\`\`python
-# src/memory/store.py:578-707 — 四个计划持久化方法
+# src/memory/store.py:932-1063 — 四个计划持久化方法
 def insert_plan(
     self, session_id, user_msg, intent_category, plan_result: PlanResult
 ) -> int:
@@ -2715,7 +2709,7 @@ GET  /planner/plans?session_id=xxx&limit=20
 GET  /planner/plans/{plan_id}
      → PlanDetailOut  # plan_run + 内联 list[PlanSubtaskOut]
 
-# api/schemas.py:557-596 — Pydantic 模型
+# api/schemas.py:682-718 — Pydantic 模型
 PlanRunOut:  id, session_id, user_msg, intent_category, rationale,
              confidence, subtask_count, dag_edges_json, created_at
 PlanSubtaskOut:  id, plan_run_id, subtask_id, description,
@@ -2745,7 +2739,7 @@ Body: {
 ### Feature Flag 门控
 
 \`\`\`python
-# src/config.py:93
+# src/config.py:235
 plan_storage_enabled: bool = False  # 默认关闭
 \`\`\`
 
@@ -2757,7 +2751,7 @@ plan_storage_enabled: bool = False  # 默认关闭
     l2: `### Schema 迁移
 
 \`\`\`python
-# src/memory/store.py:125-155 — _migrate() 中的计划表创建
+# src/memory/store.py:240-274 — _migrate() 中的计划表创建
 tables = self._db.execute(
     "SELECT name FROM sqlite_master WHERE type='table'"
 ).fetchall()
@@ -2781,7 +2775,7 @@ if "plan_runs" not in existing:
 ### insert_plan 的事务保护
 
 \`\`\`python
-# src/memory/store.py:599-640
+# src/memory/store.py:932-994
 self._db.execute("BEGIN")
 try:
     cursor = self._db.execute(
@@ -2805,7 +2799,7 @@ except Exception:
 ### list_plans 的分支逻辑
 
 \`\`\`python
-# src/memory/store.py:664-685
+# src/memory/store.py:1018-1039
 def list_plans(self, session_id=None, limit=20):
     if session_id is not None:
         rows = self._db.execute(
@@ -2827,7 +2821,7 @@ def list_plans(self, session_id=None, limit=20):
 ### update_subtask — 执行反馈闭环
 
 \`\`\`python
-# src/memory/store.py:711-741 — Phase 57 B3 新增
+# src/memory/store.py:1110-1138 — Phase 57 B3 新增
 def update_subtask(
     self,
     plan_run_id: int,
