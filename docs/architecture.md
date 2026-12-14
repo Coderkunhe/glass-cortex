@@ -1,6 +1,6 @@
 # 架构文档
 
-> 最后更新: 2026-12-13 (Phase 1000 Batch 167 — 文档全量同步 · 补 Phase 71 MCP / Phase 72 正课 / 治理批 161-166)
+> 最后更新: 2026-12-14 (Phase 1000 Batch 173 — 文档全量同步 · 补 Phase 73 安全硬化 Batch 5 / Phase 66 Q2-2 / Phase 1000 169-170)
 
 ## 系统架构图
 
@@ -532,6 +532,7 @@
 | API — LLM 端点限流 | ✅ 完成 | 2026-12-14 | `api/rate_limit.py` `require_rate_limit`（内存滑动窗口 + 按 IP + `threading.Lock` + fail-open）· 3 router 6 端点加 `dependencies=[RateLimitDep]`（/chat · /documents/ask · /planner classify/generate-plan/detect-replan/reflect）· `.env.example` 加 `RATE_LIMIT_RPM` — Phase 73 Batch 2 |
 | API — 访客 /chat 不持久化 | ✅ 完成 | 2026-12-14 | `api/dependencies.py` `is_guest()`（认证启用且无有效 key → True，复用 `GLASSCORTEX_API_KEY` + `secrets.compare_digest`）· `api/routers/chat.py` 访客非流式走 `generate()`（纯生成，跳过 episode/fact/trace）、流式跳过 `store_response`、plan 落库加 `not guest` 门 · `.env.example` 补访客语义 — Phase 73 Batch 3 |
 | 前端 — API Key 请求带 key | ✅ 完成 | 2026-12-14 | `frontend/src/lib/api/client.ts` `getApiKey/setApiKey/clearApiKey` + `verifyKey`，`doFetch` 统一注入 `X-API-Key`（JSON/multipart 均带）· `PasswordGate.tsx` 移除 `NEXT_PUBLIC_ADMIN_PASSWORD`/`Coder@9527` 改服务端 `verifyKey` 探测 `/admin/health` · `AdminShell.tsx` 登录存/登出清 key · `.env.example` 移除 `NEXT_PUBLIC_ADMIN_PASSWORD` — Phase 73 Batch 4 |
+| 后台登录文案「密码」+ Cloudflare 部署注意项 | ✅ 完成 | 2026-12-14 | `PasswordGate.tsx` UI 文案「API Key」→「密码」（副标题/占位符/错误/显隐 aria-label 4 处，底层仍 API Key 校验）· `PasswordGate.test.tsx` 同步断言 · `deploy/cloudflare-tunnel.md` ⭐（拓扑/前端构建/SSE 100s 超时/`/api` 前缀不剥/CORS/密码=key 映射/验证清单）— Phase 73 Batch 5（归属更正：deploy 文档归 Phase 67） |
 
 ## 架构决策记录
 
@@ -669,6 +670,23 @@
 - 改为通用名称（如 AI Lab、Memory Studio）：放弃，缺少概念锚点，Cortex 与基底核的解剖学类比精准且易记
 
 **影响范围**：项目身份文件（pyproject.toml / README.md / CLAUDE.md）、代码标识符（logger 名 / 日志文件名 / UI 文本）、设计原则段重写。
+
+### ADR-012: 安全硬化 — fail-open 分层认证（体验层免认证 + 管理/写层 X-API-Key）
+
+**背景**：Phase 73。项目改「无服务器 + 内网穿透」部署且将换电脑，后端 14 router 零认证裸奔（任意访客可调 `/session/reset`、`/profiles/{name}` DELETE、`/documents/upload`、`/admin/*`），前端 `NEXT_PUBLIC_ADMIN_PASSWORD` 默认密码打进 bundle 公网可读。定位「AI 交互体验博客」：无用户体系、单管理员、无涉密数据。
+
+**决策**：
+1. **分层认证**：体验层（只读展示 + 交互端点 `/chat` `/documents/ask` `/planner` POST 等）免 key，用限流防刷 token；管理/写层（`/documents/upload`/DELETE · `/memory/decay` · `/session/reset` · `/profiles` · `/admin` 等）要求 `X-API-Key` header。
+2. **fail-open 语义**：未设 `GLASSCORTEX_API_KEY` 时认证/限流/访客判定全部禁用，本地开发零感知；设置后受保护端点 401。
+3. **访客不持久化**：无 key 的 `/chat` 只返回回复、不写 facts/episode（会话内上下文保留），防污染共享画像 `data/default/memory.db`。
+4. **前端 key 处理**：key 存 sessionStorage，`client.ts` 统一注入 `X-API-Key`；`PasswordGate` 改服务端 `verifyKey` 探测（移除 `NEXT_PUBLIC_*` 硬编码密码）。
+
+**备选方案及放弃理由**：
+- fail-closed（未设 key 一律拒绝）：放弃，破坏「clone 即跑」开发体验，单管理员无涉密场景是过度防御
+- 访客沙盒 Profile（方案 C）：放弃为远期（master-backlog），当前用「不落库」隔离更简单
+- 完整用户体系（注册/登录/会话）：放弃，无用户体系定位，引入不必要复杂度
+
+**影响范围**：`api/dependencies.py`（`require_api_key`/`is_guest`/`RateLimitDep`）· `api/rate_limit.py`（新模块）· 6+3 router 端点 · `api/routers/chat.py` · 前端 `client.ts`/`PasswordGate.tsx`/`AdminShell.tsx` · `.env.example`。
 
 ## 端到端数据流（聊天请求生命周期）
 

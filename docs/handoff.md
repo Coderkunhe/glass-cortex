@@ -1,6 +1,6 @@
 # 交接断点板（Handoff Board）
 
-> 最后更新: 2026-12-14 (Phase 73 安全硬化完成 · Batch 5 文案收尾 + Cloudflare 部署注意项 · L5 拉通复位)
+> 最后更新: 2026-12-14 (Phase 1000 Batch 173 文档全量同步增量 + 工具链自愈 · Phase 73 安全硬化已完成 · 下一步 Cloudflare 部署)
 > **规则**：每批 commit 前更新本文件「当前断点」段。新会话首条读本文件即知断点，**无需再记接头暗号**。
 > 快速查看：`make handoff` 打印当前断点段。`make check-docs` 基线会自动浮出 `🔖 当前断点` 行（SessionStart hook 每次重启都跑 → 重启即见，无需记暗号），并在断点板落后于需求日志时告警。
 
@@ -37,6 +37,7 @@
 
 ## 📌 上一步完成
 
+- **Phase 1000 Batch 173** — 治理：文档全量同步增量 + 工具链自愈。architecture（补 Phase 73 Batch 5 行 + ADR-012 安全硬化分层认证）· lessons-learned（+ LRN-073 fail-open 分层认证/访客画像隔离 + LRN-074 内容↔实现解耦漂移）· pitfalls（+ 主人无 key 判访客静默停写 + check_docs 验证覆盖 raw grep 漏计）· check_docs.py（验证覆盖口径双标记 + L5/Risk Assessment 豁免 regex 放宽）。check-docs 假阳性清零（371 条覆盖转 ✅）。零代码变更（check_docs.py 仅工具口径）。
 - **Phase 73 Batch 5** — 后台登录文案收尾 + Cloudflare 部署注意项。`PasswordGate.tsx` UI 文案「API Key」→「密码」（4 处，底层仍是 API Key 校验）；`PasswordGate.test.tsx` 同步断言；`deploy/cloudflare-tunnel.md` 🆕（拓扑/SSE 100s 超时/`/api` 前缀不剥/CORS/密码=key 映射/验证清单）。tsc 0 · eslint 0 · vitest 1873（零增减）· 含 L5 拉通（B4+B5 累积 2/2，checkpoint 复位）。
 - **Phase 73 Batch 4** — 前端请求带 key + 移除硬编码密码。`frontend/src/lib/api/client.ts` 新增 `getApiKey/setApiKey/clearApiKey` + `verifyKey`，`doFetch` 统一注入 `X-API-Key`（JSON/multipart 均带）；`PasswordGate.tsx` 移除 `NEXT_PUBLIC_ADMIN_PASSWORD`/`Coder@9527`，改服务端 `api.verifyKey`（探测 `/admin/health`）+ loading 态 + 文案「API Key」；`AdminShell.tsx` 登录存 key、登出清 key；`page.tsx` 注释更新；`.env.example` 移除 `NEXT_PUBLIC_ADMIN_PASSWORD`。tsc 0 · eslint 0 · vitest 1873（+8）· check-theme 8 路由 0 errors。Phase 73 四批全部交付。
 - **Phase 73 Batch 3** — 访客 /chat 不持久化。3 文件（1 新 + 2 改）：`api/dependencies.py` 新增 `is_guest(request)`（认证启用且无有效 key → True，复用 `GLASSCORTEX_API_KEY` + `secrets.compare_digest`）；`api/routers/chat.py` 访客非流式走 `generate()`（纯生成，跳过 episode/fact/trace）、流式 done 跳过 `store_response`、plan 落库加 `not guest` 门；`tests/test_api_guest.py` 5 tests。ruff 0 · mypy 0 · pytest 1456（+5）· 前端零改动。含 L5 拉通（B2+B3 累积 2/2，checkpoint 复位）。
